@@ -1,6 +1,6 @@
 --[[
-    VIRUS RP ULTIMATE SCRIPT (v2.4)
-    + Вкладка "Чат" с кнопкой в верхнем правом углу
+    VIRUS RP ULTIMATE SCRIPT (v2.9) - PART 1
+    + Автофарм минут с защитой от админов (кик при заходе)
 ]]
 
 local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
@@ -14,24 +14,48 @@ local UserInputService = game:GetService("UserInputService")
 local Camera = Workspace.CurrentCamera
 local LocalPlayer = Players.LocalPlayer
 
-local Config = { ESP_Enabled = true, Fullbright_Enabled = false, HITBOX_SIZE = 10, CUBE_TRANSPARENCY = 0.5 }
+local Config = {
+    ESP_Enabled = true,
+    Fullbright_Enabled = false,
+    HITBOX_SIZE = 10,
+    CUBE_TRANSPARENCY = 0.5,
+    AutoFarm_Enabled = false,
+    FarmPos = Vector3.new(0, -15000, 0),
+    FarmSavedPos = nil,
+    FarmSavedParts = {},
+    MinutesBeforeFarm = 0,
+    AdminNames = {
+        "xiao_mamacaco","ls223366nn","Koshka543234","AM_BOGUS","Tfodgad","Hatter_DENDI656",
+        "Ceyanitaro","denis_1234432121","exxformed","KRML111","Mr_Klyk","thomas96183","Thomas96183",
+        "CUMLL111mm","a0eRI3456666","WolElyde","bezrukii199","keti200011yes","Maks472800",
+        "Deradaz1919","fgrhdrzgt","ggggggggggweds","sadfg3214","Thank_ID","Serias227","Ablivion_2503",
+        "Alotesd","Egorlol43","hrdmvk","Lodi_ss","viropro_dodatop","Adablanco_47","Japan1137",
+        "PROHAKER26gh","no_name324564","okulaleon","russiangamero","Uwas_228","MakaR_T13",
+        "art498gfff","Foggi_frog434","TheLittleWarz","Limon4ik_46574","catmack710",
+        "Liwawy","Vincent_Wordswort","Danila_Kover","GloryToERP","chacols1"
+    }
+}
 
 local AllTeams = {
-    "Security Cadet", "Security Lieutenant", "Security Commander", "S.F.G. Cadet", "S.F.G. Commander",
-    "Technical Staff", "Senior Researcher", "Researcher", "Medical staff", "Janitor", "Facility Manager",
-    "Doctor of Science", "Containment Specialist", "Containment Commander", "S.B.A.", "Административное Дело", "B.H.S.",
-    "Aurum", "United Raiders Union", "MWA", "C.o.R.", "C.o.R Commander", "C.o.R. Juggernaut",
-    "Test Subject", "Elite Test Subject", "Leader Test Subject"
+    "Security Cadet","Security Lieutenant","Security Commander","S.F.G. Cadet","S.F.G. Commander",
+    "Technical Staff","Senior Researcher","Researcher","Medical staff","Janitor","Facility Manager",
+    "Doctor of Science","Containment Specialist","Containment Commander","S.B.A.","Административное Дело",
+    "B.H.S.","Aurum","United Raiders Union","MWA","C.o.R.","C.o.R Commander","C.o.R. Juggernaut",
+    "Test Subject","Elite Test Subject","Leader Test Subject"
 }
 
 local FoundationTeams = {
-    ["Security Cadet"] = true, ["Security Lieutenant"] = true, ["Security Commander"] = true, ["S.F.G. Cadet"] = true, ["S.F.G. Commander"] = true,
-    ["Technical Staff"] = true, ["Senior Researcher"] = true, ["Researcher"] = true, ["Medical staff"] = true, ["Janitor"] = true, ["Facility Manager"] = true,
-    ["Doctor of Science"] = true, ["Containment Specialist"] = true, ["Containment Commander"] = true, ["S.B.A."] = true, ["Административное Дело"] = true, ["B.H.S."] = true, ["Aurum"] = true
+    ["Security Cadet"]=true, ["Security Lieutenant"]=true, ["Security Commander"]=true,
+    ["S.F.G. Cadet"]=true, ["S.F.G. Commander"]=true, ["Technical Staff"]=true,
+    ["Senior Researcher"]=true, ["Researcher"]=true, ["Medical staff"]=true, ["Janitor"]=true,
+    ["Facility Manager"]=true, ["Doctor of Science"]=true, ["Containment Specialist"]=true,
+    ["Containment Commander"]=true, ["S.B.A."]=true, ["Административное Дело"]=true,
+    ["B.H.S."]=true, ["Aurum"]=true
 }
 local ChaosTeams = {
-    ["United Raiders Union"] = true, ["MWA"] = true, ["C.o.R."] = true, ["C.o.R Commander"] = true, ["C.o.R. Juggernaut"] = true,
-    ["Test Subject"] = true, ["Elite Test Subject"] = true, ["Leader Test Subject"] = true
+    ["United Raiders Union"]=true, ["MWA"]=true, ["C.o.R."]=true, ["C.o.R Commander"]=true,
+    ["C.o.R. Juggernaut"]=true, ["Test Subject"]=true, ["Elite Test Subject"]=true,
+    ["Leader Test Subject"]=true
 }
 
 local ManualOverrides = {}
@@ -42,7 +66,7 @@ local function IsEnemy(player)
     local myTeam = LocalPlayer.Team and LocalPlayer.Team.Name
     local pTeam = player.Team and player.Team.Name
     if not pTeam then return false end
-    if myTeam == pTeam then return false end 
+    if myTeam == pTeam then return false end
     if ManualOverrides[pTeam] ~= nil then return ManualOverrides[pTeam] end
     if not myTeam then return true end
     if FoundationTeams[myTeam] then return ChaosTeams[pTeam] or false end
@@ -68,12 +92,12 @@ local function UpdateTeamUI()
     isUpdatingUI = false
 end
 
-local originalLighting = { Brightness = Lighting.Brightness, ClockTime = Lighting.ClockTime, FogEnd = Lighting.FogEnd, GlobalShadows = Lighting.GlobalShadows, OutdoorAmbient = Lighting.OutdoorAmbient }
+local originalLighting = { Brightness=Lighting.Brightness, ClockTime=Lighting.ClockTime, FogEnd=Lighting.FogEnd, GlobalShadows=Lighting.GlobalShadows, OutdoorAmbient=Lighting.OutdoorAmbient }
 local function SetFullbright(state)
     if state then
-        Lighting.Brightness = 2; Lighting.ClockTime = 12; Lighting.FogEnd = 100000; Lighting.GlobalShadows = false; Lighting.OutdoorAmbient = Color3.fromRGB(128, 128, 128)
+        Lighting.Brightness=2; Lighting.ClockTime=12; Lighting.FogEnd=100000; Lighting.GlobalShadows=false; Lighting.OutdoorAmbient=Color3.fromRGB(128,128,128)
     else
-        Lighting.Brightness = originalLighting.Brightness; Lighting.ClockTime = originalLighting.ClockTime; Lighting.FogEnd = originalLighting.FogEnd; Lighting.GlobalShadows = originalLighting.GlobalShadows; Lighting.OutdoorAmbient = originalLighting.OutdoorAmbient
+        Lighting.Brightness=originalLighting.Brightness; Lighting.ClockTime=originalLighting.ClockTime; Lighting.FogEnd=originalLighting.FogEnd; Lighting.GlobalShadows=originalLighting.GlobalShadows; Lighting.OutdoorAmbient=originalLighting.OutdoorAmbient
     end
 end
 
@@ -85,22 +109,11 @@ local RadioTab = Window:CreateTab("Рация", nil)
 local CustomTab = Window:CreateTab("Кастом команды", nil)
 local AllTeamsTab = Window:CreateTab("CUSTOM TEAMS", nil)
 local ChatTab = Window:CreateTab("Чат", nil)
+local AutoFarmTab = Window:CreateTab("Автофарм", nil)
 
 MainTab:CreateToggle({
    Name = "ESP + Hitbox (Шлем)", CurrentValue = true, Flag = "ESP_Toggle",
-   Callback = function(Value)
-       Config.ESP_Enabled = Value
-       if not Value then
-           for _, p in ipairs(Players:GetPlayers()) do
-               if p.Character then
-                   local head = p.Character:FindFirstChild("Head")
-                   if head then head.Size = Vector3.new(1.2, 1.2, 1.2) end
-                   local prot = p.Character:FindFirstChild("Protection")
-                   if prot and prot:FindFirstChild("Handle") then prot.Handle.Size = Vector3.new(1.5, 1, 0.2); prot.Handle.Transparency = 0 end
-               end
-           end
-       end
-   end,
+   Callback = function(Value) Config.ESP_Enabled = Value end,
 })
 
 VisualTab:CreateToggle({ Name = "Fullbright", CurrentValue = false, Flag = "Fullbright_Toggle", Callback = function(Value) Config.Fullbright_Enabled = Value; SetFullbright(Value) end })
@@ -114,7 +127,7 @@ RadioTab:CreateButton({ Name = "COR Рация (F4)", Callback = function() Pres
 CustomTab:CreateToggle({
    Name = "COR + URU (Всегда враги)", CurrentValue = false,
    Callback = function(Value)
-       local teams = {"United Raiders Union", "C.o.R.", "C.o.R Commander", "C.o.R. Juggernaut"}
+       local teams = {"United Raiders Union","C.o.R.","C.o.R Commander","C.o.R. Juggernaut"}
        isUpdatingUI = true
        for _, t in ipairs(teams) do ManualOverrides[t] = Value; if TeamToggles[t] then TeamToggles[t]:Set(Value) end end
        isUpdatingUI = false
@@ -123,7 +136,7 @@ CustomTab:CreateToggle({
 CustomTab:CreateToggle({
    Name = "F CLASS (Все тестовики)", CurrentValue = false,
    Callback = function(Value)
-       local teams = {"Test Subject", "Elite Test Subject", "Leader Test Subject"}
+       local teams = {"Test Subject","Elite Test Subject","Leader Test Subject"}
        isUpdatingUI = true
        for _, t in ipairs(teams) do ManualOverrides[t] = Value; if TeamToggles[t] then TeamToggles[t]:Set(Value) end end
        isUpdatingUI = false
@@ -149,25 +162,23 @@ local OriginalData = {}
 local function ResetHitbox(player)
     if OriginalData[player] then
         local d = OriginalData[player]
-        if d.Head and d.Head.Parent then d.Head.Size = d.HeadSize; d.Head.Transparency = d.HeadTransparency; d.Head.Color = d.HeadColor end
-        if d.HelmetHandle and d.HelmetHandle.Parent then d.HelmetHandle.Size = d.HelmetSize; d.HelmetHandle.Transparency = d.HelmetTransparency end
+        if d.Head and d.Head.Parent then d.Head.Size=d.HeadSize; d.Head.Transparency=d.HeadTransparency; d.Head.Color=d.HeadColor end
+        if d.HelmetHandle and d.HelmetHandle.Parent then d.HelmetHandle.Size=d.HelmetSize; d.HelmetHandle.Transparency=d.HelmetTransparency end
         OriginalData[player] = nil
     end
 end
 
 local function CreateESP(player)
     if player == LocalPlayer then return end
-    local highlight = Instance.new("Highlight"); highlight.FillTransparency = 1; highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    local nameText = Drawing.new("Text"); nameText.Size = 16; nameText.Center = true; nameText.Outline = true; nameText.Visible = false
-    ESP_Cache[player] = {Highlight = highlight, NameText = nameText, Conn = nil}
+    local highlight = Instance.new("Highlight"); highlight.FillTransparency=1; highlight.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop
+    local nameText = Drawing.new("Text"); nameText.Size=16; nameText.Center=true; nameText.Outline=true; nameText.Visible=false
+    ESP_Cache[player] = {Highlight=highlight, NameText=nameText, Conn=nil}
     
     local function OnCharacterAdded(character)
         local humanoid = character:WaitForChild("Humanoid", 5)
         if humanoid then
             humanoid.Died:Connect(function()
-                ResetHitbox(player)
-                highlight.Enabled = false
-                nameText.Visible = false
+                ResetHitbox(player); highlight.Enabled=false; nameText.Visible=false
             end)
         end
     end
@@ -177,20 +188,17 @@ local function CreateESP(player)
     ESP_Cache[player].Conn = RunService.RenderStepped:Connect(function()
         local char = player.Character
         local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-        if not Config.ESP_Enabled or not char or not humanoid or humanoid.Health <= 0 or not char:FindFirstChild("Head") then 
-            highlight.Enabled = false; nameText.Visible = false; return 
-        end
-        if not IsEnemy(player) then highlight.Enabled = false; nameText.Visible = false; return end
-        
-        highlight.Enabled = true; highlight.Adornee = char
+        if not Config.ESP_Enabled or not char or not humanoid or humanoid.Health<=0 or not char:FindFirstChild("Head") then highlight.Enabled=false; nameText.Visible=false; return end
+        if not IsEnemy(player) then highlight.Enabled=false; nameText.Visible=false; return end
+        highlight.Enabled=true; highlight.Adornee=char
         local teamColor = player.Team and player.Team.TeamColor.Color or Color3.new(1,1,1)
         highlight.OutlineColor = teamColor
         local pos, onScreen = Camera:WorldToViewportPoint(char.Head.Position + Vector3.new(0,3,0))
         if onScreen then
-            nameText.Visible = true; nameText.Position = Vector2.new(pos.X, pos.Y); nameText.Color = teamColor
+            nameText.Visible=true; nameText.Position=Vector2.new(pos.X, pos.Y); nameText.Color=teamColor
             local teamName = player.Team and player.Team.Name or "No Team"
             nameText.Text = player.Name .. " [" .. teamName .. "]"
-        else nameText.Visible = false end
+        else nameText.Visible=false end
     end)
     highlight.Parent = player.Character or player.CharacterAdded:Wait()
 end
@@ -221,16 +229,12 @@ RunService.RenderStepped:Connect(function()
         local char = player.Character
         local head = char and char:FindFirstChild("Head")
         local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-
-        if not Config.ESP_Enabled or not IsEnemy(player) or not char or not head or not humanoid or humanoid.Health <= 0 then
-            ResetHitbox(player)
-            continue
-        end
+        if not Config.ESP_Enabled or not IsEnemy(player) or not char or not head or not humanoid or humanoid.Health<=0 then ResetHitbox(player); continue end
         if not IsVisible(char, head) then ResetHitbox(player); continue end
 
         local helmetHandle = GetHelmetHandle(char)
         if not OriginalData[player] then
-            OriginalData[player] = { Head = head, HeadSize = head.Size, HeadTransparency = head.Transparency, HeadColor = head.Color, HelmetHandle = helmetHandle, HelmetSize = helmetHandle and helmetHandle.Size or nil, HelmetTransparency = helmetHandle and helmetHandle.Transparency or nil }
+            OriginalData[player] = { Head=head, HeadSize=head.Size, HeadTransparency=head.Transparency, HeadColor=head.Color, HelmetHandle=helmetHandle, HelmetSize=helmetHandle and helmetHandle.Size or nil, HelmetTransparency=helmetHandle and helmetHandle.Transparency or nil }
         end
         local data = OriginalData[player]
         head.Size = Vector3.new(Config.HITBOX_SIZE, Config.HITBOX_SIZE, Config.HITBOX_SIZE)
@@ -259,34 +263,25 @@ local function SendMeMessage(text)
     if not text or text == "" then return false end
     local msg = "/me " .. text
     local success = false
-    
     pcall(function()
         local TextChatService = game:GetService("TextChatService")
         if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
             local channels = TextChatService:FindFirstChild("TextChannels")
             if channels then
                 local general = channels:FindFirstChild("RBXGeneral")
-                if general then
-                    general:SendAsync(msg)
-                    success = true
-                end
+                if general then general:SendAsync(msg); success = true end
             end
         end
     end)
-    
     if not success then
         pcall(function()
             local Chat = game:GetService("Chat")
             if LocalPlayer.Character then
                 local head = LocalPlayer.Character:FindFirstChild("Head")
-                if head then
-                    Chat:Chat(head, msg, Enum.ChatColor.White)
-                    success = true
-                end
+                if head then Chat:Chat(head, msg, Enum.ChatColor.White); success = true end
             end
         end)
     end
-    
     return success
 end
 
@@ -298,7 +293,6 @@ local function CreateChatUI()
     ChatUI.ResetOnSpawn = false
     ChatUI.IgnoreGuiInset = true
     
-    -- Кнопка "ЧАТ" в ВЕРХНЕМ ПРАВОМ УГЛУ
     local openBtn = Instance.new("TextButton")
     openBtn.Size = UDim2.new(0, 60, 0, 60)
     openBtn.Position = UDim2.new(1, -75, 0, 60)
@@ -310,11 +304,8 @@ local function CreateChatUI()
     openBtn.Text = "ЧАТ"
     openBtn.ZIndex = 100
     openBtn.Parent = ChatUI
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(1, 0)
-    corner.Parent = openBtn
+    local corner = Instance.new("UICorner"); corner.CornerRadius=UDim.new(1,0); corner.Parent=openBtn
     
-    -- Панель ввода (внизу по центру)
     local inputFrame = Instance.new("Frame")
     inputFrame.Size = UDim2.new(0, 370, 0, 50)
     inputFrame.Position = UDim2.new(0.5, -185, 1, -120)
@@ -323,9 +314,7 @@ local function CreateChatUI()
     inputFrame.Visible = false
     inputFrame.ZIndex = 101
     inputFrame.Parent = ChatUI
-    local ifCorner = Instance.new("UICorner")
-    ifCorner.CornerRadius = UDim.new(0, 8)
-    ifCorner.Parent = inputFrame
+    local ifCorner = Instance.new("UICorner"); ifCorner.CornerRadius=UDim.new(0,8); ifCorner.Parent=inputFrame
     
     local textBox = Instance.new("TextBox")
     textBox.Size = UDim2.new(1, -85, 1, -10)
@@ -339,7 +328,6 @@ local function CreateChatUI()
     textBox.Font = Enum.Font.SourceSans
     textBox.ZIndex = 102
     textBox.ClearTextOnFocus = false
-    textBox.TextWrapped = false
     textBox.Parent = inputFrame
     
     local sendBtn = Instance.new("TextButton")
@@ -366,47 +354,271 @@ local function CreateChatUI()
     
     local function CloseInput()
         pcall(function() textBox:ReleaseFocus() end)
-        inputFrame.Visible = false
-        textBox.Text = ""
-        openBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+        inputFrame.Visible = false; textBox.Text = ""; openBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
     end
-    
     local function SendAndClose()
         local text = textBox.Text
         if text and text ~= "" then SendMeMessage(text) end
         CloseInput()
     end
-    
     openBtn.MouseButton1Click:Connect(function()
         inputFrame.Visible = not inputFrame.Visible
         if inputFrame.Visible then
             openBtn.BackgroundColor3 = Color3.fromRGB(0, 130, 0)
             task.wait()
             pcall(function() textBox:CaptureFocus() end)
-        else
-            CloseInput()
-        end
+        else CloseInput() end
     end)
-    
     sendBtn.MouseButton1Click:Connect(SendAndClose)
     closeBtn.MouseButton1Click:Connect(CloseInput)
-    
-    textBox.FocusLost:Connect(function(enterPressed)
-        if enterPressed then SendAndClose() end
+    textBox.FocusLost:Connect(function(enterPressed) if enterPressed then SendAndClose() end end)
+end
+
+local function DestroyChatUI() if ChatUI then ChatUI:Destroy(); ChatUI=nil end end
+
+ChatTab:CreateToggle({
+    Name = "Показать кнопку чата на экране", CurrentValue = false, Flag = "ChatUI_Toggle",
+    Callback = function(Value) if Value then CreateChatUI() else DestroyChatUI() end end,
+})
+-- ==========================================
+-- === АВТОФАРМ МИНУТ + ЗАЩИТА ОТ АДМИНОВ ===
+-- ==========================================
+local FarmUI = nil
+local FarmLabels = {}
+local FarmToggle = nil
+local isSettingToggle = false
+
+local function IsAdmin(name)
+    for _, adminName in ipairs(Config.AdminNames) do
+        if name == adminName then return true end
+    end
+    return false
+end
+
+local function GetAdminsOnServer()
+    local admins = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if IsAdmin(p.Name) then table.insert(admins, p.Name) end
+    end
+    return admins
+end
+
+local function Notify(title, text, duration)
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = title, Text = text, Duration = duration or 5
+        })
     end)
 end
 
-local function DestroyChatUI()
-    if ChatUI then ChatUI:Destroy(); ChatUI = nil end
+local function KickForAdmin(adminName)
+    print("[Автофарм] АДМИН ЗАШЁЛ: " .. tostring(adminName) .. " → Кик")
+    pcall(function() LocalPlayer:Kick("anti ban") end)
+    task.wait(0.2)
+    pcall(function() game:Shutdown() end)
 end
 
-ChatTab:CreateToggle({
-    Name = "Показать кнопку чата на экране",
+local function CreateFarmUI()
+    if FarmUI then return end
+    FarmUI = Instance.new("ScreenGui")
+    FarmUI.Name = "AutoFarmUI"
+    FarmUI.Parent = game:GetService("CoreGui")
+    FarmUI.ResetOnSpawn = false
+    FarmUI.IgnoreGuiInset = true
+    
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(0, 180, 0, 105)
+    frame.Position = UDim2.new(1, -195, 0.5, -52)
+    frame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    frame.BackgroundTransparency = 0.35
+    frame.Active = false
+    frame.Parent = FarmUI
+    
+    local header = Instance.new("TextLabel")
+    header.Size = UDim2.new(1, -10, 0, 20)
+    header.Position = UDim2.new(0, 5, 0, 3)
+    header.BackgroundTransparency = 1
+    header.TextColor3 = Color3.fromRGB(0, 255, 0)
+    header.Text = "АВТОФАРМ"
+    header.TextSize = 14
+    header.Font = Enum.Font.SourceSansBold
+    header.TextXAlignment = Enum.TextXAlignment.Left
+    header.Parent = frame
+    
+    local nowLbl = Instance.new("TextLabel")
+    nowLbl.Size = UDim2.new(1, -10, 0, 18)
+    nowLbl.Position = UDim2.new(0, 5, 0, 25)
+    nowLbl.BackgroundTransparency = 1
+    nowLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+    nowLbl.TextSize = 13
+    nowLbl.Font = Enum.Font.SourceSans
+    nowLbl.TextXAlignment = Enum.TextXAlignment.Left
+    nowLbl.Text = "Сейчас: ..."
+    nowLbl.Parent = frame
+    
+    local beforeLbl = Instance.new("TextLabel")
+    beforeLbl.Size = UDim2.new(1, -10, 0, 18)
+    beforeLbl.Position = UDim2.new(0, 5, 0, 45)
+    beforeLbl.BackgroundTransparency = 1
+    beforeLbl.TextColor3 = Color3.fromRGB(180, 180, 180)
+    beforeLbl.TextSize = 13
+    beforeLbl.Font = Enum.Font.SourceSans
+    beforeLbl.TextXAlignment = Enum.TextXAlignment.Left
+    beforeLbl.Text = "Было: ..."
+    beforeLbl.Parent = frame
+    
+    local gainedLbl = Instance.new("TextLabel")
+    gainedLbl.Size = UDim2.new(1, -10, 0, 18)
+    gainedLbl.Position = UDim2.new(0, 5, 0, 65)
+    gainedLbl.BackgroundTransparency = 1
+    gainedLbl.TextColor3 = Color3.fromRGB(0, 255, 0)
+    gainedLbl.TextSize = 13
+    gainedLbl.Font = Enum.Font.SourceSansBold
+    gainedLbl.TextXAlignment = Enum.TextXAlignment.Left
+    gainedLbl.Text = "Получено: 0"
+    gainedLbl.Parent = frame
+    
+    FarmLabels.Now = nowLbl
+    FarmLabels.Before = beforeLbl
+    FarmLabels.Gained = gainedLbl
+end
+
+local function DestroyFarmUI()
+    if FarmUI then FarmUI:Destroy(); FarmUI = nil end
+    FarmLabels = {}
+end
+
+local function StartFarm()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    
+    if not Config.FarmSavedPos then
+        Config.FarmSavedPos = hrp.CFrame
+    end
+    
+    for _, obj in ipairs(char:GetDescendants()) do
+        if obj:IsA("BasePart") then
+            if not Config.FarmSavedParts[obj] then
+                Config.FarmSavedParts[obj] = {
+                    Transparency = obj.Transparency,
+                    CanCollide = obj.CanCollide,
+                    Anchored = obj.Anchored
+                }
+            end
+            obj.Transparency = 1
+            obj.CanCollide = false
+            obj.Anchored = true
+        end
+    end
+    
+    hrp.CFrame = CFrame.new(Config.FarmPos)
+    
+    local ls = LocalPlayer:FindFirstChild("leaderstats")
+    local mins = ls and ls:FindFirstChild("Minutes")
+    if mins then Config.MinutesBeforeFarm = mins.Value end
+    
+    CreateFarmUI()
+end
+
+local function StopFarm()
+    local char = LocalPlayer.Character
+    if char then
+        for _, obj in ipairs(char:GetDescendants()) do
+            if obj:IsA("BasePart") and Config.FarmSavedParts[obj] then
+                local s = Config.FarmSavedParts[obj]
+                obj.Transparency = s.Transparency
+                obj.CanCollide = s.CanCollide
+                obj.Anchored = s.Anchored
+            end
+        end
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if hrp and Config.FarmSavedPos then
+            hrp.CFrame = Config.FarmSavedPos
+        end
+    end
+    Config.FarmSavedParts = {}
+    Config.FarmSavedPos = nil
+    Config.MinutesBeforeFarm = 0
+    DestroyFarmUI()
+end
+
+FarmToggle = AutoFarmTab:CreateToggle({
+    Name = "Автофарм минут (невидимый)",
     CurrentValue = false,
-    Flag = "ChatUI_Toggle",
+    Flag = "AutoFarm_Toggle",
     Callback = function(Value)
-        if Value then CreateChatUI() else DestroyChatUI() end
+        if isSettingToggle then return end
+        
+        if Value then
+            -- ПРОВЕРЯЕМ АДМИНОВ ПЕРЕД ЗАПУСКОМ
+            local admins = GetAdminsOnServer()
+            if #admins > 0 then
+                local shown = admins
+                if #shown > 5 then
+                    shown = {}
+                    for i = 1, 5 do table.insert(shown, admins[i]) end
+                    table.insert(shown, "...+" .. (#admins - 5))
+                end
+                local msg = #admins .. " админ(ов): " .. table.concat(shown, ", ")
+                Notify("❌ НЕЛЬЗЯ ВКЛЮЧИТЬ", msg, 10)
+                warn("[Автофарм] Заблокировано. " .. msg)
+                
+                -- Сбрасываем тумблер обратно в false
+                isSettingToggle = true
+                task.wait(0.05)
+                if FarmToggle then pcall(function() FarmToggle:Set(false) end) end
+                isSettingToggle = false
+                Config.AutoFarm_Enabled = false
+                return
+            end
+            
+            -- Админов нет — запускаем
+            Config.AutoFarm_Enabled = true
+            Notify("✅ Автофарм запущен", "Админов на сервере нет. Персонаж спрятан.", 5)
+            StartFarm()
+        else
+            Config.AutoFarm_Enabled = false
+            StopFarm()
+            Notify("Автофарм выключен", "Персонаж возвращён на место.", 5)
+        end
     end,
 })
 
-Rayfield:Notify({ Title = "Скрипт загружен!", Content = "Кнопка чата в верхнем правом углу", Duration = 5, Image = 4483362458 })
+-- Кик при заходе админа, если фарм работает
+Players.PlayerAdded:Connect(function(player)
+    if Config.AutoFarm_Enabled and IsAdmin(player.Name) then
+        KickForAdmin(player.Name)
+    end
+end)
+
+-- При респавне — продолжить фарм
+LocalPlayer.CharacterAdded:Connect(function(newChar)
+    if Config.AutoFarm_Enabled then
+        task.wait(1)
+        Config.FarmSavedPos = nil
+        Config.FarmSavedParts = {}
+        StartFarm()
+    end
+end)
+
+-- Обновление текста минут раз в секунду
+task.spawn(function()
+    while task.wait(1) do
+        if Config.AutoFarm_Enabled and FarmLabels.Now then
+            local ls = LocalPlayer:FindFirstChild("leaderstats")
+            local mins = ls and ls:FindFirstChild("Minutes")
+            if mins then
+                local cur = mins.Value
+                local before = Config.MinutesBeforeFarm
+                local gained = cur - before
+                FarmLabels.Now.Text = "Сейчас: " .. tostring(cur)
+                FarmLabels.Before.Text = "Было: " .. tostring(before)
+                FarmLabels.Gained.Text = "Получено: " .. tostring(gained)
+            end
+        end
+    end
+end)
+
+Rayfield:Notify({ Title = "Скрипт загружен!", Content = "Автофарм: блокируется, если на сервере админы", Duration = 5, Image = 4483362458 })
