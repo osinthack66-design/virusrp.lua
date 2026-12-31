@@ -19,7 +19,7 @@ local function Track(conn)
 end
 
 local Config = {
-    ESP_Enabled = true, Fullbright_Enabled = false,
+    ESP_Enabled = true, Hitbox_Enabled = true, Fullbright_Enabled = false,
     HITBOX_SIZE = 10, CUBE_TRANSPARENCY = 0.5, HelmetMode = "helmet",
     AutoFarm_Enabled = false, FarmPos = Vector3.new(0, -15000, 0),
     FarmSavedPos = nil, FarmSavedParts = {}, MinutesBeforeFarm = 0,
@@ -385,8 +385,8 @@ local function CreateTab(name, codeTag, default)
 
     local btn = Instance.new("TextButton")
     btn.Name = "Tab_" .. name
-    btn.Size = UDim2.new(1, -16, 0, 36)
-    btn.Position = UDim2.new(0, 8, 0, 8 + (idx - 1) * 40)
+    btn.Size = UDim2.new(1, -16, 0, 32)
+    btn.Position = UDim2.new(0, 8, 0, 6 + (idx - 1) * 35)
     btn.BackgroundColor3 = Color3.fromRGB(16, 11, 24)
     btn.BackgroundTransparency = 0.45
     btn.Text = ""
@@ -422,7 +422,7 @@ local function CreateTab(name, codeTag, default)
     label.BackgroundTransparency = 1
     label.TextColor3 = Color3.fromRGB(140, 140, 165)
     label.Font = Enum.Font.GothamBold
-    label.TextSize = 12
+    label.TextSize = 11
     label.Text = name
     label.TextXAlignment = Enum.TextXAlignment.Left
     label.Parent = btn
@@ -744,44 +744,20 @@ task.spawn(function()
     end
 end)
 
-local MainTab = CreateTab("ОСНОВНОЕ", "01", true)
-local VisualTab = CreateTab("ВИЗУАЛ", "02")
-local RadioTab = CreateTab("РАЦИЯ", "03")
-local TeamsTab = CreateTab("КОМАНДЫ", "04")
-local WLTab = CreateTab("WHITELIST", "05")
-local ChatTab = CreateTab("ЧАТ", "06")
-local FarmTab = CreateTab("АВТОФАРМ", "07")
-MakeSection(MainTab, "HITBOX MODE")
-
-local HelmetToggle, NoHelmetToggle
-local helmetEnabled = true
-local noHelmetEnabled = false
-
-HelmetToggle = MakeToggle(MainTab, "ESP + Hitbox (Шлем)", true, function(v)
-    helmetEnabled = v
-    if v then
-        Config.HelmetMode = "helmet"
-        if noHelmetEnabled then
-            noHelmetEnabled = false
-            if NoHelmetToggle then pcall(function() NoHelmetToggle:Set(false, true) end) end
-        end
-    end
-    Config.ESP_Enabled = helmetEnabled or noHelmetEnabled
+local ESPTab = CreateTab("ESP", "01", true)
+local HitboxTab = CreateTab("HITBOX", "02")
+local VisualTab = CreateTab("ВИЗУАЛ", "03")
+local RadioTab = CreateTab("РАЦИЯ", "04")
+local TeamsTab = CreateTab("КОМАНДЫ", "05")
+local WLTab = CreateTab("WHITELIST", "06")
+local ChatTab = CreateTab("ЧАТ", "07")
+local FarmTab = CreateTab("АВТОФАРМ", "08")
+local ExtraTab = CreateTab("ДОПОЛНИТЕЛЬНОЕ", "09")
+MakeSection(ESPTab, "ESP (Wallhack + Ники)")
+MakeToggle(ESPTab, "ESP (обводка + ник)", true, function(v)
+    Config.ESP_Enabled = v
 end)
-MakeHint(MainTab, "Хитбокс раздувает голову и невидимый шлем. Пуля сначала врезается в шлем (снимает броню), только потом в голову. Wall Check: если цель за стеной — хитбокс выключается. ESP: обводка + ник цветом команды видны сквозь стены (Highlight + Drawing). Риск бана низкий, если не спалиться в сейф-зоне.")
-
-NoHelmetToggle = MakeToggle(MainTab, "ESP + Hitbox (NO Шлем)", false, function(v)
-    noHelmetEnabled = v
-    if v then
-        Config.HelmetMode = "nohelmet"
-        if helmetEnabled then
-            helmetEnabled = false
-            if HelmetToggle then pcall(function() HelmetToggle:Set(false, true) end) end
-        end
-    end
-    Config.ESP_Enabled = helmetEnabled or noHelmetEnabled
-end)
-MakeHint(MainTab, "Хитбокс раздувает ТОЛЬКО голову. Шлем не трогается — урон идёт сразу в голову, броня не защищает. ОПАСНО: игроки заметят, что ты не снимаешь шлем первым выстрелом, и могут пожаловаться. Wall Check работает так же — за стеной не увеличивает.")
+MakeHint(ESPTab, "ESP (Extra Sensory Perception): обводка модели игрока цветом его команды + ник с названием команды над головой. Видно сквозь стены (Highlight DepthMode AlwaysOnTop). Отключается для: союзников, игроков из Whitelist и тех, кого нет в зоне стриминга. Не влияет на хитбокс — можно выключить ESP и оставить только хитбокс, или наоборот.")
 
 MakeSection(VisualTab, "VISUAL ENGINE")
 MakeToggle(VisualTab, "Fullbright", false, function(v)
@@ -1001,6 +977,9 @@ task.spawn(function()
     end
 end)
 
+-- ==========================================
+-- ESP: обводка + Drawing-текст
+-- ==========================================
 local ESP_Cache = {}
 local ESP_Folder = Instance.new("Folder")
 ESP_Folder.Name = "XVirusESP"
@@ -1064,6 +1043,9 @@ Track(Players.PlayerRemoving:Connect(function(player)
     end
 end))
 
+-- ==========================================
+-- HITBOX: сначала блок данных и функций, потом тумблеры и цикл
+-- ==========================================
 local OriginalData = {}
 
 local function ResetHitbox(player)
@@ -1077,6 +1059,10 @@ local function ResetHitbox(player)
         end
         OriginalData[player] = nil
     end
+end
+
+local function ResetAllHitbox()
+    for p, _ in pairs(OriginalData) do ResetHitbox(p) end
 end
 
 local function IsVisible(character, targetPart)
@@ -1099,8 +1085,47 @@ local function GetHelmetHandle(character)
     return nil
 end
 
+local helmetEnabled = true
+local noHelmetEnabled = false
+local HelmetToggle, NoHelmetToggle
+
+local function UpdateHitboxEnabled()
+    Config.Hitbox_Enabled = helmetEnabled or noHelmetEnabled
+    if not Config.Hitbox_Enabled then
+        ResetAllHitbox()
+    end
+end
+
+MakeSection(HitboxTab, "HITBOX MODE")
+
+HelmetToggle = MakeToggle(HitboxTab, "Hitbox (Шлем)", true, function(v)
+    helmetEnabled = v
+    if v then
+        Config.HelmetMode = "helmet"
+        if noHelmetEnabled then
+            noHelmetEnabled = false
+            if NoHelmetToggle then pcall(function() NoHelmetToggle:Set(false, true) end) end
+        end
+    end
+    UpdateHitboxEnabled()
+end)
+MakeHint(HitboxTab, "Хитбокс раздувает голову (куб 10x10x10) и невидимый шлем (10.5x10.5x10.5). Пуля сначала врезается в шлем (снимает броню), потом в голову. Wall Check: если цель за стеной — хитбокс выключается. Работает только на врагах (Team Check + Whitelist). Риск бана низкий — со стороны выглядит как обычное попадание, броня снимается первой.")
+
+NoHelmetToggle = MakeToggle(HitboxTab, "Hitbox (NO Шлем)", false, function(v)
+    noHelmetEnabled = v
+    if v then
+        Config.HelmetMode = "nohelmet"
+        if helmetEnabled then
+            helmetEnabled = false
+            if HelmetToggle then pcall(function() HelmetToggle:Set(false, true) end) end
+        end
+    end
+    UpdateHitboxEnabled()
+end)
+MakeHint(HitboxTab, "Хитбокс раздувает ТОЛЬКО голову. Шлем не трогается — урон идёт сразу в голову, броня не защищает. ОПАСНО: игроки заметят, что ты не снимаешь шлем первым выстрелом, и могут пожаловаться. Wall Check работает так же — за стеной не увеличивает.")
+
 Track(RunService.RenderStepped:Connect(function()
-    if Unloaded or not Config.ESP_Enabled then return end
+    if Unloaded or not Config.Hitbox_Enabled then return end
     for _, player in ipairs(Players:GetPlayers()) do
         if player == LocalPlayer then continue end
         local char = player.Character
@@ -1568,6 +1593,22 @@ task.spawn(function()
     end
 end)
 
+-- ==========================================
+-- ДОПОЛНИТЕЛЬНОЕ: Reset Character
+-- ==========================================
+MakeSection(ExtraTab, "RESET CHARACTER")
+MakeButton(ExtraTab, "RESET ПЕРСОНАЖА", function()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        pcall(function() hum.Health = 0 end)
+    end
+    task.wait(0.1)
+    pcall(function() char:BreakJoints() end)
+end, true)
+MakeHint(ExtraTab, "Принудительный ресет персонажа. Полезно если: (1) ты в детейне (наручники) — игра блокирует стандартный Reset; (2) ты забагался и кнопка 'Reset Character' в меню Roblox не работает. СПОСОБ: Humanoid.Health = 0 + BreakJoints(). ВНИМАНИЕ: ресет во время активной RP-сцены (плен, допрос, арест) может расцениваться как 'уход от РП' — это правило, за нарушение могут наказать администраторы сервера.")
+
 local function UnloadHub()
     if Unloaded then return end
     Unloaded = true
@@ -1593,7 +1634,7 @@ local function UnloadHub()
 
     pcall(function()
         game:GetService("StarterGui"):SetCore("SendNotification", {
-            Title = "X-VIRUS", Text = "OPEN SOURCE", Duration = 4
+            Title = "X-VIRUS", Text = "Скрипт полностью выгружен.", Duration = 4
         })
     end)
 end
@@ -1602,4 +1643,4 @@ CBYes.MouseButton1Click:Connect(function()
     UnloadHub()
 end)
 
-Notify("X-VIRUS [Zero-day virus]", "привет :3", 5)
+Notify("X-VIRUS [Zero-day virus]", "Привет :3", 5)
