@@ -30,7 +30,7 @@ local Config = {
         "CUMLL111mm","a0eRI3456666","WolElyde","bezrukii199","keti200011yes","Maks472800",
         "Deradaz1919","fgrhdrzgt","ggggggggggweds","sadfg3214","Thank_ID","Serias227","Ablivion_2503",
         "Alotesd","Egorlol43","hrdmvk","Lodi_ss","viropro_dodatop","Adablanco_47","Japan1137",
-        "PROHAKER26gh","no_name324564","okulaleon","russiangamer0","Uwas_228","MakaR_T13",
+        "PROHAKER26gh","no_name324564","okulaleon","russiangamero","Uwas_228","MakaR_T13",
         "art498gfff","Foggi_frog434","TheLittleWarz","Limon4ik_46574","catmack710",
         "Liwawy","Vincent_Wordswort","Danila_Kover","GloryToERP","chacols1"
     }
@@ -584,6 +584,35 @@ local function MakeSection(parent, name)
     return lbl
 end
 
+local function MakeHint(parent, text)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, 0, 0, 0)
+    lbl.AutomaticSize = Enum.AutomaticSize.Y
+    lbl.BackgroundColor3 = Color3.fromRGB(16, 10, 26)
+    lbl.BackgroundTransparency = 0.35
+    lbl.BorderSizePixel = 0
+    lbl.TextColor3 = Color3.fromRGB(150, 150, 172)
+    lbl.Font = Enum.Font.GothamMedium
+    lbl.TextSize = 10
+    lbl.TextWrapped = true
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextYAlignment = Enum.TextYAlignment.Top
+    lbl.Text = "• " .. text
+    lbl.Parent = parent
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 6)
+    c.Parent = lbl
+
+    local p = Instance.new("UIPadding")
+    p.PaddingTop = UDim.new(0, 5)
+    p.PaddingBottom = UDim.new(0, 5)
+    p.PaddingLeft = UDim.new(0, 8)
+    p.PaddingRight = UDim.new(0, 8)
+    p.Parent = lbl
+    return lbl
+end
+
 local dragStartPos, dragStartMouse
 Track(Header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -723,6 +752,7 @@ local WLTab = CreateTab("WHITELIST", "05")
 local ChatTab = CreateTab("ЧАТ", "06")
 local FarmTab = CreateTab("АВТОФАРМ", "07")
 MakeSection(MainTab, "HITBOX MODE")
+
 local HelmetToggle, NoHelmetToggle
 local helmetEnabled = true
 local noHelmetEnabled = false
@@ -738,6 +768,7 @@ HelmetToggle = MakeToggle(MainTab, "ESP + Hitbox (Шлем)", true, function(v)
     end
     Config.ESP_Enabled = helmetEnabled or noHelmetEnabled
 end)
+MakeHint(MainTab, "Хитбокс раздувает голову и невидимый шлем. Пуля сначала врезается в шлем (снимает броню), только потом в голову. Wall Check: если цель за стеной — хитбокс выключается. ESP: обводка + ник цветом команды видны сквозь стены (Highlight + Drawing). Риск бана низкий, если не спалиться в сейф-зоне.")
 
 NoHelmetToggle = MakeToggle(MainTab, "ESP + Hitbox (NO Шлем)", false, function(v)
     noHelmetEnabled = v
@@ -750,12 +781,14 @@ NoHelmetToggle = MakeToggle(MainTab, "ESP + Hitbox (NO Шлем)", false, functi
     end
     Config.ESP_Enabled = helmetEnabled or noHelmetEnabled
 end)
+MakeHint(MainTab, "Хитбокс раздувает ТОЛЬКО голову. Шлем не трогается — урон идёт сразу в голову, броня не защищает. ОПАСНО: игроки заметят, что ты не снимаешь шлем первым выстрелом, и могут пожаловаться. Wall Check работает так же — за стеной не увеличивает.")
 
 MakeSection(VisualTab, "VISUAL ENGINE")
 MakeToggle(VisualTab, "Fullbright", false, function(v)
     Config.Fullbright_Enabled = v
     SetFullbright(v)
 end)
+MakeHint(VisualTab, "Делает карту яркой: полдень, нет тумана, теней и тёмных углов. Полезно в тёмных коридорах и бункерах. Легко заметить со стороны — но это не чит в чистом виде, обычно на это не банят.")
 
 MakeSection(RadioTab, "RADIO FREQUENCY")
 local function PressKey(keyCode)
@@ -763,10 +796,16 @@ local function PressKey(keyCode)
     task.wait(0.1)
     VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
 end
+
 MakeButton(RadioTab, "BBL РАЦИЯ [F3]", function() PressKey(Enum.KeyCode.F3) end)
+MakeHint(RadioTab, "Имитирует нажатие клавиши F3 — открывает рацию BBL (Безопасность Фонда). Работает даже если у тебя в игре нет привязки — идёт прямой ввод.")
+
 MakeButton(RadioTab, "COR РАЦИЯ [F4]", function() PressKey(Enum.KeyCode.F4) end, false)
+MakeHint(RadioTab, "Имитирует нажатие F4 — открывает рацию C.o.R. (Хаос). Полезно для быстрого общения с фракцией.")
 
 MakeSection(TeamsTab, "TEAM OVERRIDES")
+MakeHint(TeamsTab, "Клик по команде включает ESP/Hitbox на всех её игроках — даже если по логике игры они союзники. Авто-галочки выставляются по твоей стороне: если ты в Фонде, включатся Хаос-команды и наоборот. Ручные правки сохраняются и не меняются при смене команды. Можно включить даже свою команду — хитбокс появится на своих же (кроме тебя).")
+
 for _, teamName in ipairs(AllTeams) do
     local toggle = MakeToggle(TeamsTab, teamName, false, function(v)
         if not isUpdatingUI then
@@ -945,8 +984,9 @@ local function CreateWLGui()
 end
 
 MakeToggle(WLTab, "Показать окно Whitelist", false, function(v) Config.WhitelistOpen = v end)
+MakeHint(WLTab, "Открывает окно Whitelist: слева все игроки на сервере, клик — добавить. Справа активный белый список, крестик — убрать. Игроки из Whitelist не получают ESP/Hitbox. Список обновляется раз в секунду и не мигает без изменений.")
 MakeParagraph(WLTab, "WHITELIST SYSTEM",
-    "Слева игроки сервера — клик добавляет в белый список (на них не действует ESP и хитбокс). Справа активный список с кнопкой X для удаления.")
+    "Белый список = исключения. На этих игроков не действует ESP и хитбокс. Используй для друзей, тиммейтов и тех, кого нельзя светить. Не путать с союзниками по команде — они и так не попадают под хитбокс.")
 
 task.spawn(function()
     while not Unloaded and task.wait(1) do
@@ -1223,6 +1263,7 @@ MakeToggle(ChatTab, "Показать кнопку чата /me", false, functio
     if v then CreateChatUI()
     else if ChatUI then ChatUI:Destroy(); ChatUI = nil end end
 end)
+MakeHint(ChatTab, "Круглая кнопка «ME» справа сверху экрана. Клик — открывает поле ввода внизу. Введённый текст уходит в чат как /me сообщение (ролевое действие). Поддерживает TextChatService и старый Chat API — работает в любых версиях Virus RP.")
 
 local FarmUI = nil
 local FarmLabels = {}
@@ -1409,6 +1450,7 @@ FarmToggle = MakeToggle(FarmTab, "Автофарм минут (невидимы�
         Notify("АВТОФАРМ ВЫКЛЮЧЕН", "Персонаж возвращён.", 5)
     end
 end)
+MakeHint(FarmTab, "Невидимый фарм минут. Персонаж улетает на (0, -15000, 0), становится Anchored и Transparency=1 — даже :view от HD Admin не найдёт. Включить нельзя, если на сервере есть админ из списка HD Admin (48 ников) — покажет кто именно. Если админ зайдёт во время фарма — Kick('anti ban') + выход из игры. При выключении — возвращает на исходную позицию. Справа на экране монитор: NOW / START / EARNED.")
 
 Track(Players.PlayerAdded:Connect(function(player)
     if Config.AutoFarm_Enabled and IsAdmin(player.Name) then KickForAdmin(player.Name) end
@@ -1473,4 +1515,4 @@ CBYes.MouseButton1Click:Connect(function()
     UnloadHub()
 end)
 
-Notify("X-VIRUS [Zero-day virus]", "Интерфейс переработан. Приватная сборка активна.", 5)
+Notify("X-VIRUS [Zero-day virus]", "Hello, Exploiter", 5)
