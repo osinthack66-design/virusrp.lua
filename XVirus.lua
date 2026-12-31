@@ -800,7 +800,17 @@ end))
 local WLGui = nil
 local WLPlayersList = nil
 local WLList = nil
+local WLToggle = nil
 local lastWLSig = ""
+
+local function CloseWLGui()
+    Config.WhitelistOpen = false
+    if WLToggle then pcall(function() WLToggle:Set(false, true) end) end
+    if WLGui then WLGui:Destroy(); WLGui = nil end
+    WLPlayersList = nil
+    WLList = nil
+    lastWLSig = ""
+end
 
 local function RefreshWhitelistUI(force)
     if not WLGui or not WLPlayersList or not WLList then return end
@@ -902,7 +912,7 @@ local function CreateWLGui()
     local fsg = MakeGradient(NEON, 120, 0); fsg.Parent = fs
 
     local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(1, -20, 0, 28)
+    title.Size = UDim2.new(1, -52, 0, 28)
     title.Position = UDim2.new(0, 12, 0, 8)
     title.BackgroundTransparency = 1
     title.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -911,6 +921,20 @@ local function CreateWLGui()
     title.Text = "WHITELIST CONTROL"
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.Parent = f
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Size = UDim2.new(0, 24, 0, 24)
+    closeBtn.Position = UDim2.new(1, -32, 0, 8)
+    closeBtn.BackgroundColor3 = Color3.fromRGB(105, 20, 36)
+    closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    closeBtn.Font = Enum.Font.GothamBlack
+    closeBtn.TextSize = 11
+    closeBtn.Text = "X"
+    closeBtn.Parent = f
+    local clc = Instance.new("UICorner"); clc.CornerRadius = UDim.new(0, 6); clc.Parent = closeBtn
+    closeBtn.MouseButton1Click:Connect(function()
+        CloseWLGui()
+    end)
 
     local leftLbl = Instance.new("TextLabel")
     leftLbl.Size = UDim2.new(0.5, -15, 0, 18)
@@ -961,8 +985,8 @@ local function CreateWLGui()
     RefreshWhitelistUI(true)
 end
 
-MakeToggle(WLTab, "Показать окно Whitelist", false, function(v) Config.WhitelistOpen = v end)
-MakeHint(WLTab, "Открывает окно Whitelist: слева все игроки на сервере, клик — добавить. Справа активный белый список, крестик — убрать. Игроки из Whitelist не получают ESP/Hitbox. Список обновляется раз в секунду и не мигает без изменений.")
+WLToggle = MakeToggle(WLTab, "Показать окно Whitelist", false, function(v) Config.WhitelistOpen = v end)
+MakeHint(WLTab, "Открывает окно Whitelist: слева все игроки на сервере, клик — добавить. Справа активный белый список, крестик — убрать. Игроки из Whitelist не получают ESP/Hitbox. Список обновляется раз в секунду и не мигает без изменений. Закрыть окно можно крестиком в его правом верхнем углу.")
 MakeParagraph(WLTab, "WHITELIST SYSTEM",
     "Белый список = исключения. На этих игроков не действует ESP и хитбокс. Используй для друзей, тиммейтов и тех, кого нельзя светить. Не путать с союзниками по команде — они и так не попадают под хитбокс.")
 
@@ -972,14 +996,11 @@ task.spawn(function()
             if not WLGui then CreateWLGui() end
             RefreshWhitelistUI(false)
         else
-            if WLGui then WLGui:Destroy(); WLGui = nil; WLPlayersList = nil; WLList = nil; lastWLSig = "" end
+            if WLGui then CloseWLGui() end
         end
     end
 end)
 
--- ==========================================
--- ESP: обводка + Drawing-текст
--- ==========================================
 local ESP_Cache = {}
 local ESP_Folder = Instance.new("Folder")
 ESP_Folder.Name = "XVirusESP"
@@ -1043,9 +1064,6 @@ Track(Players.PlayerRemoving:Connect(function(player)
     end
 end))
 
--- ==========================================
--- HITBOX: сначала блок данных и функций, потом тумблеры и цикл
--- ==========================================
 local OriginalData = {}
 
 local function ResetHitbox(player)
@@ -1237,7 +1255,7 @@ local function CreateChatUI()
     local ifsg = MakeGradient(NEON, 100, 0); ifsg.Parent = ifs
 
     local modeBar = Instance.new("Frame")
-    modeBar.Size = UDim2.new(1, -12, 0, 22)
+    modeBar.Size = UDim2.new(1, -40, 0, 22)
     modeBar.Position = UDim2.new(0, 6, 0, 6)
     modeBar.BackgroundTransparency = 1
     modeBar.Parent = inputFrame
@@ -1292,7 +1310,7 @@ local function CreateChatUI()
 
     local closeBtn = Instance.new("TextButton")
     closeBtn.Size = UDim2.new(0, 24, 0, 24)
-    closeBtn.Position = UDim2.new(1, -28, 0, 34)
+    closeBtn.Position = UDim2.new(1, -30, 0, 5)
     closeBtn.BackgroundColor3 = Color3.fromRGB(105, 20, 36)
     closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
     closeBtn.Text = "X"
@@ -1372,7 +1390,7 @@ MakeToggle(ChatTab, "Показать кнопку чата на экране", 
     if v then CreateChatUI()
     else if ChatUI then ChatUI:Destroy(); ChatUI = nil end end
 end)
-MakeHint(ChatTab, "Круглая кнопка «ЧАТ» справа сверху экрана. Клик — открывает окно ввода. Вверху окна — выбор команды: /me, /do, /try, /b или обычный Chat. Под полем показывается подсказка, что делает выбранная команда. Обычный Chat видят только игроки рядом или через рацию — используй его для рации, а для RP-действий бери /me, /do, /try.")
+MakeHint(ChatTab, "Круглая кнопка «ЧАТ» справа сверху экрана. Клик — открывает окно ввода. Вверху окна — выбор команды: /me, /do, /try, /b или обычный Chat. Под полем показывается подсказка, что делает выбранная команда. Крестик закрытия — в правом верхнем углу окна ввода. Обычный Chat видят только игроки рядом или через рацию.")
 
 MakeParagraph(ChatTab, "ЧТО ДЕЛАЕТ КАЖДАЯ КОМАНДА",
     "/me — действие от твоего персонажа. /do — событие в мире, не связанное с тобой. /try — попытка с исходом (удачно/неудачно). /b — вне-ролевое (OOC). Chat — обычное сообщение без команды, видно только рядом или в рации. Все RP-команды работают без RoChat.")
@@ -1593,9 +1611,6 @@ task.spawn(function()
     end
 end)
 
--- ==========================================
--- ДОПОЛНИТЕЛЬНОЕ: Reset Character
--- ==========================================
 MakeSection(ExtraTab, "RESET CHARACTER")
 MakeButton(ExtraTab, "RESET ПЕРСОНАЖА", function()
     local char = LocalPlayer.Character
@@ -1643,4 +1658,4 @@ CBYes.MouseButton1Click:Connect(function()
     UnloadHub()
 end)
 
-Notify("X-VIRUS [Zero-day virus]", "Привет :3", 5)
+Notify("X-VIRUS [Zero-day virus]", "Последнее обновление: фикс багов, раздельный esp, hitbox", 5)
