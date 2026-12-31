@@ -23,6 +23,7 @@ local Config = {
     HITBOX_SIZE = 10, CUBE_TRANSPARENCY = 0.5, HelmetMode = "helmet",
     AutoFarm_Enabled = false, FarmPos = Vector3.new(0, -15000, 0),
     FarmSavedPos = nil, FarmSavedParts = {}, MinutesBeforeFarm = 0,
+    FClassCraft_Enabled = false,
     Whitelist = {}, WhitelistOpen = false,
     AdminNames = {
         "xiao_mamacaco","ls223366nn","Koshka543234","AM_BOGUS","Tfodgad","Hatter_DENDI656",
@@ -30,7 +31,7 @@ local Config = {
         "CUMLL111mm","a0eRI3456666","WolElyde","bezrukii199","keti200011yes","Maks472800",
         "Deradaz1919","fgrhdrzgt","ggggggggggweds","sadfg3214","Thank_ID","Serias227","Ablivion_2503",
         "Alotesd","Egorlol43","hrdmvk","Lodi_ss","viropro_dodatop","Adablanco_47","Japan1137",
-        "PROHAKER26gh","no_name324564","okulaleon","russiangamero","Uwas_228","MakaR_T13",
+        "PROHAKER26gh","no_name324564","okulaleon","russiangamer0","Uwas_228","MakaR_T13",
         "art498gfff","Foggi_frog434","TheLittleWarz","Limon4ik_46574","catmack710",
         "Liwawy","Vincent_Wordswort","Danila_Kover","GloryToERP","chacols1"
     }
@@ -385,8 +386,8 @@ local function CreateTab(name, codeTag, default)
 
     local btn = Instance.new("TextButton")
     btn.Name = "Tab_" .. name
-    btn.Size = UDim2.new(1, -16, 0, 32)
-    btn.Position = UDim2.new(0, 8, 0, 6 + (idx - 1) * 35)
+    btn.Size = UDim2.new(1, -16, 0, 30)
+    btn.Position = UDim2.new(0, 8, 0, 6 + (idx - 1) * 33)
     btn.BackgroundColor3 = Color3.fromRGB(16, 11, 24)
     btn.BackgroundTransparency = 0.45
     btn.Text = ""
@@ -753,6 +754,7 @@ local WLTab = CreateTab("WHITELIST", "06")
 local ChatTab = CreateTab("ЧАТ", "07")
 local FarmTab = CreateTab("АВТОФАРМ", "08")
 local ExtraTab = CreateTab("ДОПОЛНИТЕЛЬНОЕ", "09")
+local FClassTab = CreateTab("F CLASS", "10")
 MakeSection(ESPTab, "ESP (Wallhack + Ники)")
 MakeToggle(ESPTab, "ESP (обводка + ник)", true, function(v)
     Config.ESP_Enabled = v
@@ -800,17 +802,7 @@ end))
 local WLGui = nil
 local WLPlayersList = nil
 local WLList = nil
-local WLToggle = nil
 local lastWLSig = ""
-
-local function CloseWLGui()
-    Config.WhitelistOpen = false
-    if WLToggle then pcall(function() WLToggle:Set(false, true) end) end
-    if WLGui then WLGui:Destroy(); WLGui = nil end
-    WLPlayersList = nil
-    WLList = nil
-    lastWLSig = ""
-end
 
 local function RefreshWhitelistUI(force)
     if not WLGui or not WLPlayersList or not WLList then return end
@@ -912,7 +904,7 @@ local function CreateWLGui()
     local fsg = MakeGradient(NEON, 120, 0); fsg.Parent = fs
 
     local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(1, -52, 0, 28)
+    title.Size = UDim2.new(1, -20, 0, 28)
     title.Position = UDim2.new(0, 12, 0, 8)
     title.BackgroundTransparency = 1
     title.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -921,20 +913,6 @@ local function CreateWLGui()
     title.Text = "WHITELIST CONTROL"
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.Parent = f
-
-    local closeBtn = Instance.new("TextButton")
-    closeBtn.Size = UDim2.new(0, 24, 0, 24)
-    closeBtn.Position = UDim2.new(1, -32, 0, 8)
-    closeBtn.BackgroundColor3 = Color3.fromRGB(105, 20, 36)
-    closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    closeBtn.Font = Enum.Font.GothamBlack
-    closeBtn.TextSize = 11
-    closeBtn.Text = "X"
-    closeBtn.Parent = f
-    local clc = Instance.new("UICorner"); clc.CornerRadius = UDim.new(0, 6); clc.Parent = closeBtn
-    closeBtn.MouseButton1Click:Connect(function()
-        CloseWLGui()
-    end)
 
     local leftLbl = Instance.new("TextLabel")
     leftLbl.Size = UDim2.new(0.5, -15, 0, 18)
@@ -985,8 +963,8 @@ local function CreateWLGui()
     RefreshWhitelistUI(true)
 end
 
-WLToggle = MakeToggle(WLTab, "Показать окно Whitelist", false, function(v) Config.WhitelistOpen = v end)
-MakeHint(WLTab, "Открывает окно Whitelist: слева все игроки на сервере, клик — добавить. Справа активный белый список, крестик — убрать. Игроки из Whitelist не получают ESP/Hitbox. Список обновляется раз в секунду и не мигает без изменений. Закрыть окно можно крестиком в его правом верхнем углу.")
+MakeToggle(WLTab, "Показать окно Whitelist", false, function(v) Config.WhitelistOpen = v end)
+MakeHint(WLTab, "Открывает окно Whitelist: слева все игроки на сервере, клик — добавить. Справа активный белый список, крестик — убрать. Игроки из Whitelist не получают ESP/Hitbox. Список обновляется раз в секунду и не мигает без изменений.")
 MakeParagraph(WLTab, "WHITELIST SYSTEM",
     "Белый список = исключения. На этих игроков не действует ESP и хитбокс. Используй для друзей, тиммейтов и тех, кого нельзя светить. Не путать с союзниками по команде — они и так не попадают под хитбокс.")
 
@@ -996,11 +974,14 @@ task.spawn(function()
             if not WLGui then CreateWLGui() end
             RefreshWhitelistUI(false)
         else
-            if WLGui then CloseWLGui() end
+            if WLGui then WLGui:Destroy(); WLGui = nil; WLPlayersList = nil; WLList = nil; lastWLSig = "" end
         end
     end
 end)
 
+-- ==========================================
+-- ESP: обводка + Drawing-текст
+-- ==========================================
 local ESP_Cache = {}
 local ESP_Folder = Instance.new("Folder")
 ESP_Folder.Name = "XVirusESP"
@@ -1064,6 +1045,9 @@ Track(Players.PlayerRemoving:Connect(function(player)
     end
 end))
 
+-- ==========================================
+-- HITBOX: сначала блок данных и функций, потом тумблеры и цикл
+-- ==========================================
 local OriginalData = {}
 
 local function ResetHitbox(player)
@@ -1611,6 +1595,306 @@ task.spawn(function()
     end
 end)
 
+-- ==========================================
+-- F CLASS: АВТО-КРАФТ ЯЩИКОВ
+-- ==========================================
+MakeSection(FClassTab, "F CLASS AUTO CRAFT")
+
+local CraftState = {
+    Running = false,
+    Cancelled = false,
+    Thread = nil,
+}
+
+local FCLASS_CONFIG = {
+    AFTER_OPEN = 0.5,
+    AFTER_DRAG = 0.5,
+    HAMMER_WAIT = 4.3,
+    AFTER_G4 = 5.0,
+    AFTER_BOX = 1.2,
+    SHELF_WAIT = 1.0,
+    BOX_CD = 3.0,
+    GUI_CLOSE_TIMEOUT = 8,
+    MAX_BOXES = 45,
+    MAX_FAILS = 3,
+}
+
+local function CraftLog(s) print("[FCLASS] " .. tostring(s)) end
+
+local function GetCraftCounter()
+    local WB = Workspace:FindFirstChild("workbench_box")
+    if not WB then return nil, nil end
+    local shelf = WB:FindFirstChild("Part_Prox_Sclad")
+    local prompt = shelf and shelf:FindFirstChild("ProximityPrompt")
+    if not prompt then return nil, nil end
+    local t = prompt.ActionText
+    if not t then return nil, nil end
+    local c, m = t:match("(%d+)/(%d+)")
+    return tonumber(c), tonumber(m)
+end
+
+local function IsNearWorkbench()
+    local WB = Workspace:FindFirstChild("workbench_box")
+    if not WB then return false, nil end
+    local partProx = WB:FindFirstChild("Part_Prox")
+    if not partProx then return false, nil end
+    local ch = LocalPlayer.Character
+    local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+    if not hrp then return false, nil end
+    return (hrp.Position - partProx.Position).Magnitude <= 10, WB
+end
+
+local function UnfreezeChar()
+    local ch = LocalPlayer.Character
+    if not ch then return end
+    local hum = ch:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum.WalkSpeed = 16
+        hum.JumpPower = 50
+        hum.JumpHeight = 7.2
+        hum.PlatformStand = false
+        hum.Sit = false
+    end
+    for _, p in ipairs(ch:GetDescendants()) do
+        if p:IsA("BasePart") and p.Anchored then p.Anchored = false end
+    end
+end
+
+local function CraftFirePrompt(prompt, waitSec)
+    if not prompt then return end
+    local o = prompt.HoldDuration
+    prompt.HoldDuration = 0
+    pcall(fireproximityprompt, prompt)
+    task.wait(waitSec or 0.4)
+    pcall(function() prompt.HoldDuration = o end)
+end
+
+local function CraftFindGui()
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    for _, ch in ipairs(pg:GetChildren()) do
+        if ch:IsA("ScreenGui") and ch.Name == "Boxs_Fclass" and ch.Enabled then
+            return ch
+        end
+    end
+    return nil
+end
+
+local function CraftFindBox()
+    local ch = LocalPlayer.Character
+    if ch then
+        for _, t in ipairs(ch:GetChildren()) do
+            if t:IsA("Tool") then
+                local n = t.Name:lower()
+                if n:find("box") or n:find("crate") or n:find("короб") then
+                    return "Character/" .. t.Name
+                end
+            end
+        end
+    end
+    local bp = LocalPlayer:FindFirstChild("Backpack")
+    if bp then
+        for _, t in ipairs(bp:GetChildren()) do
+            if t:IsA("Tool") then
+                local n = t.Name:lower()
+                if n:find("box") or n:find("crate") or n:find("короб") then
+                    return "Backpack/" .. t.Name
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function CraftProcessOneBox(WB)
+    local SPrompt = WB.Part_Prox:FindFirstChild("ProximityPrompt")
+    local ShelfPart = WB:FindFirstChild("Part_Prox_Sclad")
+    local ShelfPrompt = ShelfPart and ShelfPart:FindFirstChild("ProximityPrompt")
+    if not SPrompt or not ShelfPrompt then return false end
+
+    -- 1. Открыть GUI
+    CraftFirePrompt(SPrompt, 0.4)
+    local gui = nil
+    local t = 0
+    repeat
+        task.wait(0.1); t = t + 0.1
+        gui = CraftFindGui()
+    until gui or t > 4
+    if not gui then CraftLog("GUI не открылась"); return false end
+    CraftLog("GUI открыта")
+    task.wait(FCLASS_CONFIG.AFTER_OPEN)
+
+    local up = gui:FindFirstChild("box_up")
+    local dn = gui:FindFirstChild("box_down")
+    local gv = gui:FindFirstChild("Gvozdi_Frame")
+    if not (up and dn and gv) then CraftLog("нет частей GUI"); return false end
+
+    -- 2. Drag
+    up.Position = dn.Position
+    local drag = up:FindFirstChildOfClass("UIDragDetector")
+    if drag then drag.Enabled = false end
+
+    -- 3. Гвозди
+    gv.Visible = true
+    for _, n in ipairs({"g1","g2","g3","g4"}) do
+        local b = gv:FindFirstChild(n)
+        if b and b:IsA("ImageButton") then
+            b.Interactable = true
+            b.Visible = true
+            local st = b:FindFirstChildOfClass("UIStroke")
+            if st then st.Enabled = true end
+            b.ImageTransparency = 1
+        end
+    end
+    task.wait(FCLASS_CONFIG.AFTER_DRAG)
+
+    -- 4. Клик по гвоздям с паузой 4.3 сек (звук молотка)
+    for _, n in ipairs({"g1","g2","g3","g4"}) do
+        if CraftState.Cancelled then CraftLog("Отменено"); return false end
+        local b = gv:FindFirstChild(n)
+        if b and b:IsA("ImageButton") and b.Interactable then
+            pcall(function() firesignal(b.MouseButton1Up) end)
+            CraftLog("клик " .. n .. " → ждём " .. FCLASS_CONFIG.HAMMER_WAIT .. "с")
+            task.wait(FCLASS_CONFIG.HAMMER_WAIT)
+        else
+            CraftLog(n .. " неактивен")
+            task.wait(FCLASS_CONFIG.HAMMER_WAIT)
+        end
+    end
+
+    if CraftState.Cancelled then CraftLog("Отменено"); return false end
+
+    -- 5. Ждём закрытия GUI
+    local t2 = 0
+    while gui and gui.Parent and gui.Enabled and t2 < FCLASS_CONFIG.GUI_CLOSE_TIMEOUT do
+        task.wait(0.2); t2 = t2 + 0.2
+    end
+    CraftLog("GUI закрылась: " .. tostring(not (gui and gui.Enabled)))
+
+    -- 6. Проверка коробки
+    task.wait(FCLASS_CONFIG.AFTER_G4)
+    local where = CraftFindBox()
+    CraftLog("Коробка: " .. tostring(where))
+
+    if not where then
+        CraftLog("Коробки нет — разблокирую персонажа")
+        UnfreezeChar()
+        return false
+    end
+
+    -- 7. Полка
+    task.wait(FCLASS_CONFIG.AFTER_BOX)
+    CraftFirePrompt(ShelfPrompt, FCLASS_CONFIG.SHELF_WAIT)
+    CraftLog("полка нажата → " .. tostring(ShelfPrompt.ActionText))
+    return true
+end
+
+local function CraftStop()
+    CraftState.Cancelled = true
+    if CraftState.Thread then
+        task.cancel(CraftState.Thread)
+        CraftState.Thread = nil
+    end
+    CraftState.Running = false
+    Config.FClassCraft_Enabled = false
+    CraftLog("Остановлено")
+end
+
+local function CraftStart()
+    if CraftState.Running then return end
+    CraftState.Running = true
+    CraftState.Cancelled = false
+    Config.FClassCraft_Enabled = true
+
+    CraftState.Thread = task.spawn(function()
+        task.wait(1.0)
+        CraftLog("=== Старт авто-крафта ===")
+
+        local okNear, WB = IsNearWorkbench()
+        if not okNear then
+            CraftLog("❌ Не у верстака (<=10 стадов). Отмена.")
+            CraftState.Running = false
+            Config.FClassCraft_Enabled = false
+            return
+        end
+
+        local cur, mx = GetCraftCounter()
+        CraftLog("Старт: " .. tostring(cur) .. "/" .. tostring(mx))
+
+        local fails = 0
+        for i = 1, FCLASS_CONFIG.MAX_BOXES do
+            if CraftState.Cancelled or Unloaded then break end
+            if not Config.FClassCraft_Enabled then CraftLog("Флаг снят — стоп"); break end
+
+            local c2, m2 = GetCraftCounter()
+            if c2 and m2 and c2 >= m2 then
+                CraftLog("MAX: " .. c2 .. "/" .. m2)
+                break
+            end
+
+            local okNear2 = IsNearWorkbench()
+            if not okNear2 then
+                CraftLog("Отошёл от верстака — стоп")
+                break
+            end
+
+            local before = c2
+            CraftLog("=== Коробка " .. i .. " (до: " .. tostring(before) .. ") ===")
+
+            local ok = CraftProcessOneBox(WB)
+            task.wait(0.5)
+            local after = GetCraftCounter()
+            CraftLog("счётчик: " .. tostring(before) .. " → " .. tostring(after))
+
+            if ok and after and before and after > before then
+                fails = 0
+                CraftLog("✓ Успех. КД " .. FCLASS_CONFIG.BOX_CD .. "с")
+                task.wait(FCLASS_CONFIG.BOX_CD)
+            else
+                fails = fails + 1
+                CraftLog("✗ Фейл " .. fails)
+                task.wait(3)
+                if fails >= FCLASS_CONFIG.MAX_FAILS then
+                    CraftLog("3 фейла — стоп")
+                    break
+                end
+            end
+        end
+
+        task.wait(1)
+        local fc, fm = GetCraftCounter()
+        CraftLog("ИТОГ: " .. tostring(fc) .. "/" .. tostring(fm))
+
+        if fc and fm and fc >= fm then
+            local boxPart = WB:FindFirstChild("Part_Prox_Box")
+            local bp = boxPart and boxPart:FindFirstChild("ProximityPrompt")
+            if bp then
+                CraftLog("Забираю финальный ящик")
+                CraftFirePrompt(bp, 0.8)
+            end
+        end
+
+        CraftState.Running = false
+        Config.FClassCraft_Enabled = false
+    end)
+end
+
+local FClassToggle = MakeToggle(FClassTab, "Авто-крафт ящиков (F CLASS)", false, function(v)
+    if Unloaded then return end
+    if v then
+        CraftStart()
+    else
+        CraftStop()
+    end
+end)
+
+MakeHint(FClassTab, "Работает на верстаке (workbench_box) — надо стоять в 10 стадах от промпта E. Скрипт сам: открывает промпт, ставит крышку (drag), забивает 4 гвоздя с паузой 4.3 сек (ждёт звук молотка, без этого сервер не примет), ждёт выдачи коробки в руки, кладёт её на склад (Part_Prox_Sclad). КД 3 сек между коробками, ~15 минут на 40/40. При 40/40 забирает финальный ящик с оружием (Part_Prox_Box). Если сервер не выдал коробку — разблокирует персонажа (WalkSpeed=16).")
+
+MakeParagraph(FClassTab, "ЧТО ЭТО ТАКОЕ (F CLASS)",
+    "F-класс — это тестовики (Test Subject / Elite Test Subject / Leader Test Subject). У них на верстаке есть крафт-мини-игра: перетащи крышку, забей 4 гвоздя (по 4 сек каждый, звук молотка — это КД), дождись коробки, положи её на склад. 40 коробок = ящик с оружием. Автоматизация использует штатные fireproximityprompt и firesignal на гвозди — выглядит как обычный крафт, серверу уходят легитимные пакеты. Не телепортирует, не двигает персонажа (кроме UnfreezeChar при фейле).")
+
+-- ==========================================
+-- ДОПОЛНИТЕЛЬНОЕ: Reset Character
+-- ==========================================
 MakeSection(ExtraTab, "RESET CHARACTER")
 MakeButton(ExtraTab, "RESET ПЕРСОНАЖА", function()
     local char = LocalPlayer.Character
@@ -1627,6 +1911,9 @@ MakeHint(ExtraTab, "Принудительный ресет персонажа. 
 local function UnloadHub()
     if Unloaded then return end
     Unloaded = true
+
+    -- Остановка авто-крафта
+    pcall(function() CraftStop() end)
 
     pcall(function() StopFarm() end)
     pcall(function() SetFullbright(false) end)
@@ -1658,4 +1945,4 @@ CBYes.MouseButton1Click:Connect(function()
     UnloadHub()
 end)
 
-Notify("X-VIRUS [Zero-day virus]", "Последнее обновление: фикс багов, раздельный esp, hitbox", 5)
+Notify("X-VIRUS", "С новым годом! 🎄", 5)
