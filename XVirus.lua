@@ -791,6 +791,8 @@ end)
 MakeHint(VisualTab, "Делает карту яркой: полдень, нет тумана, теней и тёмных углов. Полезно в тёмных коридорах и бункерах. Легко заметить со стороны — но это не чит в чистом виде, обычно на это не банят.")
 
 MakeSection(RadioTab, "RADIO FREQUENCY")
+MakeHint(RadioTab, "Быстрое открытие/закрытие рации через клавиатурный ввод. Кнопки имитируют F3 (BBL) и F4 (COR). Актуально для телефонистов: в игре рация открывается неудобно, а через виртуальное нажатие клавиши её можно вызвать напрямую — экзекутор отправит F3/F4 в движок, и игра отреагирует так же, как на ПК.")
+
 local function PressKey(keyCode)
     VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
     task.wait(0.1)
@@ -798,10 +800,10 @@ local function PressKey(keyCode)
 end
 
 MakeButton(RadioTab, "BBL РАЦИЯ [F3]", function() PressKey(Enum.KeyCode.F3) end)
-MakeHint(RadioTab, "Имитирует нажатие клавиши F3 — открывает рацию BBL (Безопасность Фонда). Работает даже если у тебя в игре нет привязки — идёт прямой ввод.")
+MakeHint(RadioTab, "Имитирует нажатие клавиши F3 — открывает/закрывает рацию BBL (Безопасность Фонда). Удобно для мобильных игроков: не нужно искать иконку рации в интерфейсе — одно нажатие открывает канал.")
 
 MakeButton(RadioTab, "COR РАЦИЯ [F4]", function() PressKey(Enum.KeyCode.F4) end, false)
-MakeHint(RadioTab, "Имитирует нажатие F4 — открывает рацию C.o.R. (Хаос). Полезно для быстрого общения с фракцией.")
+MakeHint(RadioTab, "Имитирует нажатие F4 — открывает/закрывает рацию C.o.R. (Хаос). Для телефонистов: экономит время и не нужно закрывать другие окна.")
 
 MakeSection(TeamsTab, "TEAM OVERRIDES")
 MakeHint(TeamsTab, "Клик по команде включает ESP/Hitbox на всех её игроках — даже если по логике игры они союзники. Авто-галочки выставляются по твоей стороне: если ты в Фонде, включатся Хаос-команды и наоборот. Ручные правки сохраняются и не меняются при смене команды. Можно включить даже свою команду — хитбокс появится на своих же (кроме тебя).")
@@ -1144,9 +1146,17 @@ Track(LocalPlayer.CharacterAdded:Connect(function()
 end))
 local ChatUI = nil
 
-local function SendMeMessage(text)
-    if not text or text == "" then return false end
-    local msg = "/me " .. text
+local ChatModes = {
+    { key = "/me", label = "/me", hint = "Твоё действие от первого лица. Пример: /me осмотрел шкаф — все увидят действие именно от твоего персонажа." },
+    { key = "/do", label = "/do", hint = "Действие без привязки к персонажу. Пример: /do дверь медленно скрипнула — описывает мир вокруг." },
+    { key = "/try", label = "/try", hint = "Попытка с исходом. Игра сама решит: удачно или неудачно. Пример: /try взломал замок." },
+    { key = "/b", label = "/b", hint = "Вне-ролевое (OOC) сообщение. То же, что /me, но не от лица персонажа — для уточнений в чате." },
+    { key = "CHAT", label = "Chat", hint = "Обычный чат без команд. ВНИМАНИЕ: тебя увидят ТОЛЬКО те, кто находится рядом или слушает рацию. Используй для рации и коротких реплик." },
+}
+local currentMode = 1
+
+local function SendRawMessage(fullText)
+    if not fullText or fullText == "" then return false end
     local success = false
     pcall(function()
         local TCS = game:GetService("TextChatService")
@@ -1154,7 +1164,7 @@ local function SendMeMessage(text)
             local channels = TCS:FindFirstChild("TextChannels")
             if channels then
                 local general = channels:FindFirstChild("RBXGeneral")
-                if general then general:SendAsync(msg); success = true end
+                if general then general:SendAsync(fullText); success = true end
             end
         end
     end)
@@ -1163,7 +1173,7 @@ local function SendMeMessage(text)
             local Chat = game:GetService("Chat")
             if LocalPlayer.Character then
                 local head = LocalPlayer.Character:FindFirstChild("Head")
-                if head then Chat:Chat(head, msg, Enum.ChatColor.White); success = true end
+                if head then Chat:Chat(head, fullText, Enum.ChatColor.White); success = true end
             end
         end)
     end
@@ -1185,15 +1195,15 @@ local function CreateChatUI()
     openBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
     openBtn.Font = Enum.Font.GothamBlack
     openBtn.TextSize = 11
-    openBtn.Text = "ME"
+    openBtn.Text = "ЧАТ"
     openBtn.Parent = ChatUI
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = openBtn
     local st = Instance.new("UIStroke"); st.Thickness = 1.5; st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; st.Parent = openBtn
     local sg = MakeGradient(NEON, 120, 0); sg.Parent = st
 
     local inputFrame = Instance.new("Frame")
-    inputFrame.Size = UDim2.new(0, 360, 0, 48)
-    inputFrame.Position = UDim2.new(0.5, -180, 1, -115)
+    inputFrame.Size = UDim2.new(0, 410, 0, 118)
+    inputFrame.Position = UDim2.new(0.5, -205, 1, -160)
     inputFrame.BackgroundColor3 = Color3.fromRGB(12, 8, 20)
     inputFrame.Visible = false
     inputFrame.Parent = ChatUI
@@ -1201,12 +1211,41 @@ local function CreateChatUI()
     local ifs = Instance.new("UIStroke"); ifs.Thickness = 1.4; ifs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; ifs.Parent = inputFrame
     local ifsg = MakeGradient(NEON, 100, 0); ifsg.Parent = ifs
 
+    local modeBar = Instance.new("Frame")
+    modeBar.Size = UDim2.new(1, -12, 0, 22)
+    modeBar.Position = UDim2.new(0, 6, 0, 6)
+    modeBar.BackgroundTransparency = 1
+    modeBar.Parent = inputFrame
+
+    local modeBarLayout = Instance.new("UIListLayout")
+    modeBarLayout.FillDirection = Enum.FillDirection.Horizontal
+    modeBarLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    modeBarLayout.Padding = UDim.new(0, 3)
+    modeBarLayout.Parent = modeBar
+
+    local modeButtons = {}
+    for i, mode in ipairs(ChatModes) do
+        local mbtn = Instance.new("TextButton")
+        mbtn.Name = "Mode_" .. mode.key
+        mbtn.Size = UDim2.new(0, 64, 1, 0)
+        mbtn.BackgroundColor3 = Color3.fromRGB(30, 20, 46)
+        mbtn.TextColor3 = Color3.fromRGB(180, 180, 200)
+        mbtn.TextSize = 11
+        mbtn.Font = Enum.Font.GothamBold
+        mbtn.Text = mode.label
+        mbtn.AutoButtonColor = false
+        mbtn.LayoutOrder = i
+        mbtn.Parent = modeBar
+        local mc = Instance.new("UICorner"); mc.CornerRadius = UDim.new(0, 5); mc.Parent = mbtn
+        modeButtons[i] = mbtn
+    end
+
     local textBox = Instance.new("TextBox")
-    textBox.Size = UDim2.new(1, -74, 1, -10)
-    textBox.Position = UDim2.new(0, 6, 0, 5)
+    textBox.Size = UDim2.new(1, -90, 0, 30)
+    textBox.Position = UDim2.new(0, 6, 0, 34)
     textBox.BackgroundColor3 = Color3.fromRGB(22, 14, 34)
     textBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-    textBox.PlaceholderText = "/me сообщение..."
+    textBox.PlaceholderText = "Текст сообщения..."
     textBox.PlaceholderColor3 = Color3.fromRGB(120, 120, 140)
     textBox.Text = ""
     textBox.TextSize = 13
@@ -1216,8 +1255,8 @@ local function CreateChatUI()
     local tbc = Instance.new("UICorner"); tbc.CornerRadius = UDim.new(0, 6); tbc.Parent = textBox
 
     local sendBtn = Instance.new("TextButton")
-    sendBtn.Size = UDim2.new(0, 58, 1, -10)
-    sendBtn.Position = UDim2.new(1, -62, 0, 5)
+    sendBtn.Size = UDim2.new(0, 70, 0, 30)
+    sendBtn.Position = UDim2.new(1, -76, 0, 34)
     sendBtn.BackgroundColor3 = Color3.fromRGB(22, 110, 72)
     sendBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
     sendBtn.Text = "SEND"
@@ -1228,7 +1267,7 @@ local function CreateChatUI()
 
     local closeBtn = Instance.new("TextButton")
     closeBtn.Size = UDim2.new(0, 24, 0, 24)
-    closeBtn.Position = UDim2.new(1, -28, -1, 4)
+    closeBtn.Position = UDim2.new(1, -28, 0, 34)
     closeBtn.BackgroundColor3 = Color3.fromRGB(105, 20, 36)
     closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
     closeBtn.Text = "X"
@@ -1237,6 +1276,44 @@ local function CreateChatUI()
     closeBtn.Parent = inputFrame
     local cbc = Instance.new("UICorner"); cbc.CornerRadius = UDim.new(0, 6); cbc.Parent = closeBtn
 
+    local hintLbl = Instance.new("TextLabel")
+    hintLbl.Size = UDim2.new(1, -12, 0, 42)
+    hintLbl.Position = UDim2.new(0, 6, 0, 68)
+    hintLbl.BackgroundColor3 = Color3.fromRGB(18, 12, 28)
+    hintLbl.BackgroundTransparency = 0.35
+    hintLbl.TextColor3 = Color3.fromRGB(180, 180, 200)
+    hintLbl.Font = Enum.Font.GothamMedium
+    hintLbl.TextSize = 10
+    hintLbl.TextWrapped = true
+    hintLbl.TextXAlignment = Enum.TextXAlignment.Left
+    hintLbl.TextYAlignment = Enum.TextYAlignment.Top
+    hintLbl.Text = ""
+    hintLbl.Parent = inputFrame
+    local hlc = Instance.new("UICorner"); hlc.CornerRadius = UDim.new(0, 6); hlc.Parent = hintLbl
+    local hlp = Instance.new("UIPadding")
+    hlp.PaddingTop = UDim.new(0, 4); hlp.PaddingBottom = UDim.new(0, 4)
+    hlp.PaddingLeft = UDim.new(0, 8); hlp.PaddingRight = UDim.new(0, 8)
+    hlp.Parent = hintLbl
+
+    local function RefreshModes()
+        for i, btn in ipairs(modeButtons) do
+            if i == currentMode then
+                TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = Color3.fromRGB(255, 20, 65), TextColor3 = Color3.fromRGB(255, 255, 255) }):Play()
+            else
+                TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = Color3.fromRGB(30, 20, 46), TextColor3 = Color3.fromRGB(180, 180, 200) }):Play()
+            end
+        end
+        hintLbl.Text = ChatModes[currentMode].hint
+    end
+
+    for i, btn in ipairs(modeButtons) do
+        btn.MouseButton1Click:Connect(function()
+            currentMode = i
+            RefreshModes()
+        end)
+    end
+    RefreshModes()
+
     local function CloseInput()
         pcall(function() textBox:ReleaseFocus() end)
         inputFrame.Visible = false
@@ -1244,7 +1321,14 @@ local function CreateChatUI()
     end
     local function SendAndClose()
         local text = textBox.Text
-        if text and text ~= "" then SendMeMessage(text) end
+        if text and text ~= "" then
+            local mode = ChatModes[currentMode]
+            if mode.key == "CHAT" then
+                SendRawMessage(text)
+            else
+                SendRawMessage(mode.key .. " " .. text)
+            end
+        end
         CloseInput()
     end
     openBtn.MouseButton1Click:Connect(function()
@@ -1259,11 +1343,14 @@ local function CreateChatUI()
     textBox.FocusLost:Connect(function(enterPressed) if enterPressed then SendAndClose() end end)
 end
 
-MakeToggle(ChatTab, "Показать кнопку чата /me", false, function(v)
+MakeToggle(ChatTab, "Показать кнопку чата на экране", false, function(v)
     if v then CreateChatUI()
     else if ChatUI then ChatUI:Destroy(); ChatUI = nil end end
 end)
-MakeHint(ChatTab, "Круглая кнопка «ME» справа сверху экрана. Клик — открывает поле ввода внизу. Введённый текст уходит в чат как /me сообщение (ролевое действие). Поддерживает TextChatService и старый Chat API — работает в любых версиях Virus RP.")
+MakeHint(ChatTab, "Круглая кнопка «ЧАТ» справа сверху экрана. Клик — открывает окно ввода. Вверху окна — выбор команды: /me, /do, /try, /b или обычный Chat. Под полем показывается подсказка, что делает выбранная команда. Обычный Chat видят только игроки рядом или через рацию — используй его для рации, а для RP-действий бери /me, /do, /try.")
+
+MakeParagraph(ChatTab, "ЧТО ДЕЛАЕТ КАЖДАЯ КОМАНДА",
+    "/me — действие от твоего персонажа. /do — событие в мире, не связанное с тобой. /try — попытка с исходом (удачно/неудачно). /b — вне-ролевое (OOC). Chat — обычное сообщение без команды, видно только рядом или в рации. Все RP-команды работают без RoChat.")
 
 local FarmUI = nil
 local FarmLabels = {}
@@ -1506,7 +1593,7 @@ local function UnloadHub()
 
     pcall(function()
         game:GetService("StarterGui"):SetCore("SendNotification", {
-            Title = "X-VIRUS", Text = "Скрипт полностью выгружен.", Duration = 4
+            Title = "X-VIRUS", Text = "OPEN SOURCE", Duration = 4
         })
     end)
 end
@@ -1515,4 +1602,4 @@ CBYes.MouseButton1Click:Connect(function()
     UnloadHub()
 end)
 
-Notify("X-VIRUS [Zero-day virus]", "Hello, Exploiter", 5)
+Notify("X-VIRUS [Zero-day virus]", "привет :3", 5)
