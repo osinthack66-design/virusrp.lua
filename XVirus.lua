@@ -9,6 +9,15 @@ local CoreGui = game:GetService("CoreGui")
 local Camera = Workspace.CurrentCamera
 local LocalPlayer = Players.LocalPlayer
 
+local Unloaded = false
+local AllConnections = {}
+local ShimmerGradients = {}
+
+local function Track(conn)
+    table.insert(AllConnections, conn)
+    return conn
+end
+
 local Config = {
     ESP_Enabled = true, Fullbright_Enabled = false,
     HITBOX_SIZE = 10, CUBE_TRANSPARENCY = 0.5, HelmetMode = "helmet",
@@ -83,13 +92,100 @@ local function UpdateTeamUI()
     isUpdatingUI = false
 end
 
-local originalLighting = { Brightness=Lighting.Brightness, ClockTime=Lighting.ClockTime, FogEnd=Lighting.FogEnd, GlobalShadows=Lighting.GlobalShadows, OutdoorAmbient=Lighting.OutdoorAmbient }
+local originalLighting = {
+    Brightness=Lighting.Brightness, ClockTime=Lighting.ClockTime,
+    FogEnd=Lighting.FogEnd, GlobalShadows=Lighting.GlobalShadows,
+    OutdoorAmbient=Lighting.OutdoorAmbient
+}
 local function SetFullbright(state)
     if state then
-        Lighting.Brightness=2; Lighting.ClockTime=12; Lighting.FogEnd=100000; Lighting.GlobalShadows=false; Lighting.OutdoorAmbient=Color3.fromRGB(128,128,128)
+        Lighting.Brightness=2; Lighting.ClockTime=12; Lighting.FogEnd=100000
+        Lighting.GlobalShadows=false; Lighting.OutdoorAmbient=Color3.fromRGB(128,128,128)
     else
-        Lighting.Brightness=originalLighting.Brightness; Lighting.ClockTime=originalLighting.ClockTime; Lighting.FogEnd=originalLighting.FogEnd; Lighting.GlobalShadows=originalLighting.GlobalShadows; Lighting.OutdoorAmbient=originalLighting.OutdoorAmbient
+        Lighting.Brightness=originalLighting.Brightness; Lighting.ClockTime=originalLighting.ClockTime
+        Lighting.FogEnd=originalLighting.FogEnd; Lighting.GlobalShadows=originalLighting.GlobalShadows
+        Lighting.OutdoorAmbient=originalLighting.OutdoorAmbient
     end
+end
+
+local function MakeGradient(colors, speed, rotation)
+    local g = Instance.new("UIGradient")
+    g.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, colors[1]),
+        ColorSequenceKeypoint.new(0.5, colors[2]),
+        ColorSequenceKeypoint.new(1, colors[3]),
+    })
+    g.Rotation = rotation or 45
+    if speed and speed > 0 then
+        table.insert(ShimmerGradients, { gradient = g, speed = speed })
+    end
+    return g
+end
+
+local NEON = { Color3.fromRGB(255, 20, 65), Color3.fromRGB(165, 65, 255), Color3.fromRGB(0, 215, 255) }
+
+local function BuildLogoX(parent, sizePx, glow)
+    local box = Instance.new("Frame")
+    box.Size = UDim2.new(0, sizePx, 0, sizePx)
+    box.BackgroundColor3 = Color3.fromRGB(12, 8, 20)
+    box.BorderSizePixel = 0
+    box.Parent = parent
+    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, math.floor(sizePx * 0.24)); bc.Parent = box
+
+    local bgGrad = MakeGradient({Color3.fromRGB(28, 12, 42), Color3.fromRGB(12, 8, 20), Color3.fromRGB(18, 28, 46)}, 90, 45)
+    bgGrad.Parent = box
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Thickness = math.max(1.5, sizePx * 0.035)
+    stroke.Transparency = 0.05
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    stroke.Parent = box
+    local sGrad = MakeGradient(NEON, 140, 0)
+    sGrad.Parent = stroke
+
+    local clip = Instance.new("Frame")
+    clip.Size = UDim2.new(1, 0, 1, 0)
+    clip.BackgroundTransparency = 1
+    clip.ClipsDescendants = true
+    clip.Parent = box
+    local clipCorner = Instance.new("UICorner"); clipCorner.CornerRadius = bc.CornerRadius; clipCorner.Parent = clip
+
+    local barLen = sizePx * 0.68
+    local barThick = sizePx * 0.14
+
+    local function makeBar(rot, offsetX, offsetY, col1, col2, col3, transp, z)
+        local bar = Instance.new("Frame")
+        bar.Size = UDim2.new(0, barLen, 0, barThick)
+        bar.AnchorPoint = Vector2.new(0.5, 0.5)
+        bar.Position = UDim2.new(0.5, offsetX, 0.5, offsetY)
+        bar.Rotation = rot
+        bar.BackgroundColor3 = col1
+        bar.BorderSizePixel = 0
+        bar.Transparency = transp or 0
+        bar.ZIndex = z or 2
+        bar.Parent = clip
+        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = bar
+        local gr = MakeGradient({col1, col2, col3}, 180, 0)
+        gr.Parent = bar
+        return bar
+    end
+
+    makeBar(45, 2, 2, Color3.fromRGB(120, 5, 30), Color3.fromRGB(70, 20, 120), Color3.fromRGB(0, 90, 140), 0.25, 1)
+    makeBar(-45, 2, 2, Color3.fromRGB(120, 5, 30), Color3.fromRGB(70, 20, 120), Color3.fromRGB(0, 90, 140), 0.25, 1)
+    makeBar(45, 0, 0, NEON[1], NEON[2], NEON[3], 0, 2)
+    makeBar(-45, 0, 0, NEON[3], NEON[2], NEON[1], 0, 2)
+    makeBar(45, -0.5, -0.5, Color3.fromRGB(255,255,255), Color3.fromRGB(255,210,230), Color3.fromRGB(210,245,255), 0.55, 3)
+    makeBar(-45, -0.5, -0.5, Color3.fromRGB(255,255,255), Color3.fromRGB(220,210,255), Color3.fromRGB(255,255,255), 0.65, 3)
+
+    if glow then
+        local pulseStroke = Instance.new("UIStroke")
+        pulseStroke.Thickness = 1.5
+        pulseStroke.Color = Color3.fromRGB(255, 20, 65)
+        pulseStroke.Transparency = 0.5
+        pulseStroke.Parent = box
+    end
+
+    return box
 end
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "XVirusHub"
@@ -99,253 +195,260 @@ ScreenGui.IgnoreGuiInset = true
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
 local Window = Instance.new("Frame")
-Window.Size = UDim2.new(0, 600, 0, 430)
-Window.Position = UDim2.new(0.5, -300, 0.5, -215)
-Window.BackgroundColor3 = Color3.fromRGB(10, 6, 16)
+Window.Name = "MainWindow"
+Window.Size = UDim2.new(0, 580, 0, 400)
+Window.Position = UDim2.new(0.5, -290, 0.5, -200)
+Window.BackgroundColor3 = Color3.fromRGB(8, 6, 14)
 Window.BorderSizePixel = 0
 Window.Parent = ScreenGui
-local WinCorner = Instance.new("UICorner"); WinCorner.CornerRadius = UDim.new(0, 14); WinCorner.Parent = Window
-local WinGrad = Instance.new("UIGradient")
-WinGrad.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(22, 8, 34)),
-    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(10, 6, 16)),
-    ColorSequenceKeypoint.new(1, Color3.fromRGB(8, 12, 22)),
-})
-WinGrad.Rotation = 135
-WinGrad.Parent = Window
+local WinCorner = Instance.new("UICorner"); WinCorner.CornerRadius = UDim.new(0, 16); WinCorner.Parent = Window
+
+local WinBgGrad = MakeGradient({Color3.fromRGB(20, 9, 32), Color3.fromRGB(8, 6, 14), Color3.fromRGB(6, 14, 26)}, 25, 135)
+WinBgGrad.Parent = Window
+
 local WinStroke = Instance.new("UIStroke")
-WinStroke.Thickness = 1.5; WinStroke.Transparency = 0.15
+WinStroke.Thickness = 1.8
+WinStroke.Transparency = 0.08
 WinStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 WinStroke.Parent = Window
-local StrokeGrad = Instance.new("UIGradient")
-StrokeGrad.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 23, 68)),
-    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(168, 85, 247)),
-    ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 229, 255)),
-})
-StrokeGrad.Rotation = 45
-StrokeGrad.Parent = WinStroke
+local WinStrokeGrad = MakeGradient(NEON, 120, 0)
+WinStrokeGrad.Parent = WinStroke
 
 local Header = Instance.new("Frame")
-Header.Size = UDim2.new(1, 0, 0, 62)
+Header.Size = UDim2.new(1, 0, 0, 64)
 Header.BackgroundTransparency = 1
 Header.Parent = Window
 
-local LogoX = Instance.new("TextLabel")
-LogoX.Size = UDim2.new(0, 42, 0, 42)
-LogoX.Position = UDim2.new(0, 14, 0, 10)
-LogoX.BackgroundColor3 = Color3.fromRGB(255, 23, 68)
-LogoX.TextColor3 = Color3.fromRGB(255, 255, 255)
-LogoX.Font = Enum.Font.GothamBlack
-LogoX.TextSize = 26
-LogoX.Text = "X"
-LogoX.Parent = Header
-local LogoCorner = Instance.new("UICorner"); LogoCorner.CornerRadius = UDim.new(0, 10); LogoCorner.Parent = LogoX
+local LogoContainer = Instance.new("Frame")
+LogoContainer.Size = UDim2.new(0, 42, 0, 42)
+LogoContainer.Position = UDim2.new(0, 14, 0, 11)
+LogoContainer.BackgroundTransparency = 1
+LogoContainer.Parent = Header
+local LogoX = BuildLogoX(LogoContainer, 42, true)
 
 local TitleLbl = Instance.new("TextLabel")
-TitleLbl.Size = UDim2.new(0, 200, 0, 24)
-TitleLbl.Position = UDim2.new(0, 64, 0, 12)
+TitleLbl.Size = UDim2.new(0, 220, 0, 24)
+TitleLbl.Position = UDim2.new(0, 66, 0, 11)
 TitleLbl.BackgroundTransparency = 1
 TitleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 TitleLbl.Font = Enum.Font.GothamBlack
-TitleLbl.TextSize = 18
+TitleLbl.TextSize = 20
 TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
 TitleLbl.Text = "X-VIRUS"
 TitleLbl.Parent = Header
 
+local TitleGrad = Instance.new("UIGradient")
+TitleGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 100, 140)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(180, 120, 255)),
+})
+TitleGrad.Parent = TitleLbl
+table.insert(ShimmerGradients, { gradient = TitleGrad, speed = 60 })
+
 local SubTitle = Instance.new("TextLabel")
-SubTitle.Size = UDim2.new(0, 240, 0, 16)
-SubTitle.Position = UDim2.new(0, 64, 0, 34)
+SubTitle.Size = UDim2.new(0, 260, 0, 16)
+SubTitle.Position = UDim2.new(0, 66, 0, 35)
 SubTitle.BackgroundTransparency = 1
-SubTitle.TextColor3 = Color3.fromRGB(168, 85, 247)
-SubTitle.Font = Enum.Font.Gotham
-SubTitle.TextSize = 11
+SubTitle.TextColor3 = Color3.fromRGB(170, 170, 195)
+SubTitle.Font = Enum.Font.GothamMedium
+SubTitle.TextSize = 10
 SubTitle.TextXAlignment = Enum.TextXAlignment.Left
-SubTitle.Text = "zero-day virus | private build"
+SubTitle.Text = "ZERO-DAY VIRUS  //  PRIVATE BUILD"
 SubTitle.Parent = Header
 
 local OnlineDot = Instance.new("Frame")
-OnlineDot.Size = UDim2.new(0, 8, 0, 8)
-OnlineDot.Position = UDim2.new(1, -170, 0, 26)
-OnlineDot.BackgroundColor3 = Color3.fromRGB(0, 255, 136)
+OnlineDot.Size = UDim2.new(0, 7, 0, 7)
+OnlineDot.Position = UDim2.new(1, -158, 0, 27)
+OnlineDot.BackgroundColor3 = Color3.fromRGB(0, 255, 140)
 OnlineDot.Parent = Header
 local DotCorner = Instance.new("UICorner"); DotCorner.CornerRadius = UDim.new(1, 0); DotCorner.Parent = OnlineDot
 
 local OnlineLbl = Instance.new("TextLabel")
-OnlineLbl.Size = UDim2.new(0, 90, 0, 16)
-OnlineLbl.Position = UDim2.new(1, -158, 0, 22)
+OnlineLbl.Size = UDim2.new(0, 80, 0, 16)
+OnlineLbl.Position = UDim2.new(1, -146, 0, 22)
 OnlineLbl.BackgroundTransparency = 1
-OnlineLbl.TextColor3 = Color3.fromRGB(0, 255, 136)
+OnlineLbl.TextColor3 = Color3.fromRGB(0, 235, 130)
 OnlineLbl.Font = Enum.Font.GothamBold
-OnlineLbl.TextSize = 11
+OnlineLbl.TextSize = 10
 OnlineLbl.TextXAlignment = Enum.TextXAlignment.Left
-OnlineLbl.Text = "ONLINE"
+OnlineLbl.Text = "ACTIVE"
 OnlineLbl.Parent = Header
 
 local MinBtn = Instance.new("TextButton")
 MinBtn.Size = UDim2.new(0, 28, 0, 28)
 MinBtn.Position = UDim2.new(1, -70, 0, 16)
-MinBtn.BackgroundColor3 = Color3.fromRGB(30, 20, 42)
-MinBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+MinBtn.BackgroundColor3 = Color3.fromRGB(22, 14, 34)
+MinBtn.TextColor3 = Color3.fromRGB(220, 220, 235)
 MinBtn.Font = Enum.Font.GothamBlack
 MinBtn.TextSize = 16
 MinBtn.Text = "—"
 MinBtn.Parent = Header
-local MinCorner = Instance.new("UICorner"); MinCorner.CornerRadius = UDim.new(0, 6); MinCorner.Parent = MinBtn
+local MinCorner = Instance.new("UICorner"); MinCorner.CornerRadius = UDim.new(0, 7); MinCorner.Parent = MinBtn
 
 local CloseBtn = Instance.new("TextButton")
 CloseBtn.Size = UDim2.new(0, 28, 0, 28)
 CloseBtn.Position = UDim2.new(1, -36, 0, 16)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(80, 15, 25)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(85, 14, 28)
 CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 CloseBtn.Font = Enum.Font.GothamBlack
-CloseBtn.TextSize = 14
+CloseBtn.TextSize = 13
 CloseBtn.Text = "X"
 CloseBtn.Parent = Header
-local CloseCorner = Instance.new("UICorner"); CloseCorner.CornerRadius = UDim.new(0, 6); CloseCorner.Parent = CloseBtn
+local CloseCorner = Instance.new("UICorner"); CloseCorner.CornerRadius = UDim.new(0, 7); CloseCorner.Parent = CloseBtn
 
 local HeaderLine = Instance.new("Frame")
 HeaderLine.Size = UDim2.new(1, -20, 0, 1)
-HeaderLine.Position = UDim2.new(0, 10, 0, 61)
+HeaderLine.Position = UDim2.new(0, 10, 0, 63)
 HeaderLine.BackgroundColor3 = Color3.fromRGB(255, 23, 68)
-HeaderLine.BackgroundTransparency = 0.6
 HeaderLine.BorderSizePixel = 0
 HeaderLine.Parent = Header
-local HLGrad = Instance.new("UIGradient")
-HLGrad.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 23, 68)),
-    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(168, 85, 247)),
-    ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 229, 255)),
-})
+local HLGrad = MakeGradient(NEON, 150, 0)
 HLGrad.Parent = HeaderLine
 
 local Sidebar = Instance.new("Frame")
-Sidebar.Size = UDim2.new(0, 160, 1, -62)
-Sidebar.Position = UDim2.new(0, 0, 0, 62)
+Sidebar.Size = UDim2.new(0, 162, 1, -64)
+Sidebar.Position = UDim2.new(0, 0, 0, 64)
 Sidebar.BackgroundTransparency = 1
 Sidebar.Parent = Window
 
 local ContentArea = Instance.new("Frame")
-ContentArea.Size = UDim2.new(1, -160, 1, -62)
-ContentArea.Position = UDim2.new(0, 160, 0, 62)
+ContentArea.Size = UDim2.new(1, -162, 1, -64)
+ContentArea.Position = UDim2.new(0, 162, 0, 64)
 ContentArea.BackgroundTransparency = 1
 ContentArea.Parent = Window
 
 local FooterLbl = Instance.new("TextLabel")
 FooterLbl.Size = UDim2.new(1, -20, 0, 16)
-FooterLbl.Position = UDim2.new(0, 10, 1, -18)
+FooterLbl.Position = UDim2.new(0, 10, 1, -17)
 FooterLbl.BackgroundTransparency = 1
-FooterLbl.TextColor3 = Color3.fromRGB(120, 120, 140)
-FooterLbl.Font = Enum.Font.Gotham
+FooterLbl.TextColor3 = Color3.fromRGB(100, 100, 125)
+FooterLbl.Font = Enum.Font.Code
 FooterLbl.TextSize = 10
 FooterLbl.TextXAlignment = Enum.TextXAlignment.Right
-FooterLbl.Text = "v3.0 · zero-day · private"
+FooterLbl.Text = "X-VIRUS CORE 3.0 // ZERO-DAY"
 FooterLbl.Parent = Window
 
 local TabContents = {}
 local TabButtons = {}
+local TabOrder = {}
 local CurrentTab = nil
 local function SelectTab(name)
     if CurrentTab == name then return end
     CurrentTab = name
-    for tabName, frame in pairs(TabContents) do frame.Visible = (tabName == name) end
+    for tabName, frame in pairs(TabContents) do
+        frame.Visible = (tabName == name)
+    end
     for tabName, btn in pairs(TabButtons) do
         local active = (tabName == name)
         local ind = btn:FindFirstChild("Indicator")
-        if ind then TweenService:Create(ind, TweenInfo.new(0.2), { BackgroundTransparency = active and 0 or 1 }):Play() end
+        if ind then
+            TweenService:Create(ind, TweenInfo.new(0.18), { BackgroundTransparency = active and 0 or 1 }):Play()
+        end
         TweenService:Create(btn, TweenInfo.new(0.15), {
-            BackgroundColor3 = active and Color3.fromRGB(40, 20, 55) or Color3.fromRGB(22, 14, 32),
-            BackgroundTransparency = active and 0.05 or 0.4,
+            BackgroundColor3 = active and Color3.fromRGB(34, 16, 48) or Color3.fromRGB(16, 11, 24),
+            BackgroundTransparency = active and 0.1 or 0.45,
         }):Play()
         local lbl = btn:FindFirstChild("Label")
-        if lbl then TweenService:Create(lbl, TweenInfo.new(0.15), {
-            TextColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(160, 160, 180),
-        }):Play() end
+        if lbl then
+            TweenService:Create(lbl, TweenInfo.new(0.15), {
+                TextColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(140, 140, 165),
+            }):Play()
+        end
     end
 end
 
-local function CreateTab(name, icon, default)
+local function CreateTab(name, codeTag, default)
     local container = Instance.new("ScrollingFrame")
     container.Size = UDim2.new(1, -10, 1, -10)
     container.Position = UDim2.new(0, 5, 0, 5)
     container.BackgroundTransparency = 1
     container.BorderSizePixel = 0
-    container.ScrollBarThickness = 4
-    container.ScrollBarImageColor3 = Color3.fromRGB(255, 23, 68)
+    container.ScrollBarThickness = 3
+    container.ScrollBarImageColor3 = Color3.fromRGB(255, 25, 70)
     container.CanvasSize = UDim2.new(0, 0, 0, 0)
     container.AutomaticCanvasSize = Enum.AutomaticSize.Y
     container.Visible = false
     container.Parent = ContentArea
     local pad = Instance.new("UIPadding")
-    pad.PaddingTop = UDim.new(0, 4); pad.PaddingBottom = UDim.new(0, 8)
-    pad.PaddingLeft = UDim.new(0, 4); pad.PaddingRight = UDim.new(0, 8)
+    pad.PaddingTop = UDim.new(0, 4); pad.PaddingBottom = UDim.new(0, 12)
+    pad.PaddingLeft = UDim.new(0, 6); pad.PaddingRight = UDim.new(0, 10)
     pad.Parent = container
     local list = Instance.new("UIListLayout")
     list.SortOrder = Enum.SortOrder.LayoutOrder
-    list.Padding = UDim.new(0, 4)
+    list.Padding = UDim.new(0, 5)
     list.Parent = container
     TabContents[name] = container
 
+    table.insert(TabOrder, name)
+    local idx = #TabOrder
+
     local btn = Instance.new("TextButton")
+    btn.Name = "Tab_" .. name
     btn.Size = UDim2.new(1, -16, 0, 36)
-    btn.Position = UDim2.new(0, 8, 0, 8 + (#TabButtons * 40))
-    btn.BackgroundColor3 = Color3.fromRGB(22, 14, 32)
-    btn.BackgroundTransparency = 0.4
+    btn.Position = UDim2.new(0, 8, 0, 8 + (idx - 1) * 40)
+    btn.BackgroundColor3 = Color3.fromRGB(16, 11, 24)
+    btn.BackgroundTransparency = 0.45
     btn.Text = ""
+    btn.AutoButtonColor = false
     btn.Parent = Sidebar
     local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = btn
 
     local ind = Instance.new("Frame")
     ind.Name = "Indicator"
-    ind.Size = UDim2.new(0, 3, 1, -8)
-    ind.Position = UDim2.new(0, 4, 0, 4)
-    ind.BackgroundColor3 = Color3.fromRGB(255, 23, 68)
+    ind.Size = UDim2.new(0, 3, 1, -10)
+    ind.Position = UDim2.new(0, 4, 0, 5)
+    ind.BackgroundColor3 = Color3.fromRGB(255, 20, 65)
     ind.BorderSizePixel = 0
     ind.BackgroundTransparency = 1
     ind.Parent = btn
     local ic = Instance.new("UICorner"); ic.CornerRadius = UDim.new(1, 0); ic.Parent = ind
 
-    local iconLbl = Instance.new("TextLabel")
-    iconLbl.Size = UDim2.new(0, 22, 1, 0)
-    iconLbl.Position = UDim2.new(0, 12, 0, 0)
-    iconLbl.BackgroundTransparency = 1
-    iconLbl.Text = icon
-    iconLbl.TextColor3 = Color3.fromRGB(255, 23, 68)
-    iconLbl.Font = Enum.Font.SourceSansBold
-    iconLbl.TextSize = 14
-    iconLbl.Parent = btn
+    local tag = Instance.new("TextLabel")
+    tag.Size = UDim2.new(0, 26, 1, 0)
+    tag.Position = UDim2.new(0, 10, 0, 0)
+    tag.BackgroundTransparency = 1
+    tag.Text = codeTag
+    tag.TextColor3 = Color3.fromRGB(255, 40, 85)
+    tag.Font = Enum.Font.Code
+    tag.TextSize = 11
+    tag.TextXAlignment = Enum.TextXAlignment.Center
+    tag.Parent = btn
 
     local label = Instance.new("TextLabel")
     label.Name = "Label"
-    label.Size = UDim2.new(1, -36, 1, 0)
+    label.Size = UDim2.new(1, -38, 1, 0)
     label.Position = UDim2.new(0, 36, 0, 0)
     label.BackgroundTransparency = 1
-    label.TextColor3 = Color3.fromRGB(160, 160, 180)
-    label.Font = Enum.Font.GothamMedium
-    label.TextSize = 13
+    label.TextColor3 = Color3.fromRGB(140, 140, 165)
+    label.Font = Enum.Font.GothamBold
+    label.TextSize = 12
     label.Text = name
     label.TextXAlignment = Enum.TextXAlignment.Left
     label.Parent = btn
 
     TabButtons[name] = btn
-    btn.MouseButton1Click:Connect(function() SelectTab(name) end)
+    btn.MouseButton1Click:Connect(function()
+        if not Unloaded then SelectTab(name) end
+    end)
 
     if default then task.defer(function() SelectTab(name) end) end
     return container
 end
+
 local function MakeToggle(parent, name, default, callback)
     local row = Instance.new("Frame")
     row.Size = UDim2.new(1, 0, 0, 38)
-    row.BackgroundColor3 = Color3.fromRGB(18, 12, 26)
+    row.BackgroundColor3 = Color3.fromRGB(15, 10, 24)
     row.BackgroundTransparency = 0.35
     row.Parent = parent
     local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
 
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -70, 1, 0)
+    lbl.Size = UDim2.new(1, -72, 1, 0)
     lbl.Position = UDim2.new(0, 12, 0, 0)
     lbl.BackgroundTransparency = 1
-    lbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+    lbl.TextColor3 = Color3.fromRGB(228, 228, 240)
     lbl.Font = Enum.Font.GothamMedium
     lbl.TextSize = 13
     lbl.Text = name
@@ -355,94 +458,113 @@ local function MakeToggle(parent, name, default, callback)
     local swBg = Instance.new("Frame")
     swBg.Size = UDim2.new(0, 42, 0, 22)
     swBg.Position = UDim2.new(1, -54, 0, 8)
-    swBg.BackgroundColor3 = Color3.fromRGB(50, 40, 60)
+    swBg.BackgroundColor3 = Color3.fromRGB(44, 34, 56)
     swBg.Parent = row
     local swc = Instance.new("UICorner"); swc.CornerRadius = UDim.new(1, 0); swc.Parent = swBg
 
     local knob = Instance.new("Frame")
     knob.Size = UDim2.new(0, 16, 0, 16)
     knob.Position = UDim2.new(0, 3, 0, 3)
-    knob.BackgroundColor3 = Color3.fromRGB(200, 200, 210)
+    knob.BackgroundColor3 = Color3.fromRGB(190, 190, 205)
     knob.Parent = swBg
     local knc = Instance.new("UICorner"); knc.CornerRadius = UDim.new(1, 0); knc.Parent = knob
 
     local state = default or false
     local obj = {}
+
     local function visual(v)
         if v then
-            TweenService:Create(swBg, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(255, 23, 68) }):Play()
+            TweenService:Create(swBg, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(255, 20, 65) }):Play()
             TweenService:Create(knob, TweenInfo.new(0.15), { Position = UDim2.new(1, -19, 0, 3), BackgroundColor3 = Color3.fromRGB(255, 255, 255) }):Play()
         else
-            TweenService:Create(swBg, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(50, 40, 60) }):Play()
-            TweenService:Create(knob, TweenInfo.new(0.15), { Position = UDim2.new(0, 3, 0, 3), BackgroundColor3 = Color3.fromRGB(200, 200, 210) }):Play()
+            TweenService:Create(swBg, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(44, 34, 56) }):Play()
+            TweenService:Create(knob, TweenInfo.new(0.15), { Position = UDim2.new(0, 3, 0, 3), BackgroundColor3 = Color3.fromRGB(190, 190, 205) }):Play()
         end
     end
+
     function obj:Set(v, silent)
         state = v
         visual(v)
         if not silent and callback then callback(v) end
     end
     function obj:Get() return state end
+
     row.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        if not Unloaded and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
             obj:Set(not state)
         end
     end)
+
     visual(state)
     return obj
 end
 
-local function MakeButton(parent, name, callback, color)
+local function MakeButton(parent, name, callback, isDanger)
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(1, 0, 0, 38)
-    btn.BackgroundColor3 = color or Color3.fromRGB(255, 23, 68)
+    btn.BackgroundColor3 = isDanger and Color3.fromRGB(95, 16, 32) or Color3.fromRGB(28, 16, 44)
     btn.Text = ""
     btn.AutoButtonColor = false
     btn.Parent = parent
     local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = btn
+    local st = Instance.new("UIStroke")
+    st.Thickness = 1
+    st.Color = isDanger and Color3.fromRGB(255, 40, 80) or Color3.fromRGB(165, 65, 255)
+    st.Transparency = 0.45
+    st.Parent = btn
+
     local lbl = Instance.new("TextLabel")
     lbl.Size = UDim2.new(1, -16, 1, 0)
     lbl.Position = UDim2.new(0, 8, 0, 0)
     lbl.BackgroundTransparency = 1
     lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
     lbl.Font = Enum.Font.GothamBold
-    lbl.TextSize = 13
+    lbl.TextSize = 12
     lbl.Text = name
     lbl.Parent = btn
+
     btn.MouseEnter:Connect(function()
-        TweenService:Create(btn, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(255, 60, 100) }):Play()
+        TweenService:Create(btn, TweenInfo.new(0.15), {
+            BackgroundColor3 = isDanger and Color3.fromRGB(130, 22, 44) or Color3.fromRGB(48, 26, 74)
+        }):Play()
     end)
     btn.MouseLeave:Connect(function()
-        TweenService:Create(btn, TweenInfo.new(0.15), { BackgroundColor3 = color or Color3.fromRGB(255, 23, 68) }):Play()
+        TweenService:Create(btn, TweenInfo.new(0.15), {
+            BackgroundColor3 = isDanger and Color3.fromRGB(95, 16, 32) or Color3.fromRGB(28, 16, 44)
+        }):Play()
     end)
-    btn.MouseButton1Click:Connect(callback)
+    btn.MouseButton1Click:Connect(function()
+        if not Unloaded then callback() end
+    end)
     return btn
 end
 
 local function MakeParagraph(parent, title, content)
     local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(1, 0, 0, 60)
-    frame.BackgroundColor3 = Color3.fromRGB(18, 12, 26)
-    frame.BackgroundTransparency = 0.45
+    frame.Size = UDim2.new(1, 0, 0, 62)
+    frame.BackgroundColor3 = Color3.fromRGB(15, 10, 24)
+    frame.BackgroundTransparency = 0.4
     frame.Parent = parent
     local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(0, 8); fc.Parent = frame
+
     local t = Instance.new("TextLabel")
-    t.Size = UDim2.new(1, -20, 0, 20)
+    t.Size = UDim2.new(1, -20, 0, 18)
     t.Position = UDim2.new(0, 10, 0, 6)
     t.BackgroundTransparency = 1
-    t.TextColor3 = Color3.fromRGB(255, 23, 68)
+    t.TextColor3 = Color3.fromRGB(255, 45, 90)
     t.Font = Enum.Font.GothamBold
-    t.TextSize = 12
+    t.TextSize = 11
     t.TextXAlignment = Enum.TextXAlignment.Left
     t.Text = title
     t.Parent = frame
+
     local c = Instance.new("TextLabel")
-    c.Size = UDim2.new(1, -20, 0, 30)
-    c.Position = UDim2.new(0, 10, 0, 26)
+    c.Size = UDim2.new(1, -20, 0, 32)
+    c.Position = UDim2.new(0, 10, 0, 24)
     c.BackgroundTransparency = 1
-    c.TextColor3 = Color3.fromRGB(180, 180, 190)
-    c.Font = Enum.Font.Gotham
-    c.TextSize = 11
+    c.TextColor3 = Color3.fromRGB(175, 175, 190)
+    c.Font = Enum.Font.GothamMedium
+    c.TextSize = 10
     c.TextXAlignment = Enum.TextXAlignment.Left
     c.TextWrapped = true
     c.Text = content
@@ -451,71 +573,156 @@ end
 
 local function MakeSection(parent, name)
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, 0, 0, 22)
+    lbl.Size = UDim2.new(1, 0, 0, 20)
     lbl.BackgroundTransparency = 1
-    lbl.TextColor3 = Color3.fromRGB(255, 23, 68)
-    lbl.Font = Enum.Font.GothamBold
-    lbl.TextSize = 12
+    lbl.TextColor3 = Color3.fromRGB(255, 45, 90)
+    lbl.Font = Enum.Font.Code
+    lbl.TextSize = 11
     lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Text = name
+    lbl.Text = "// " .. name
     lbl.Parent = parent
     return lbl
 end
+
 local dragStartPos, dragStartMouse
-Header.InputBegan:Connect(function(input)
+Track(Header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        if input.Position.X >= Window.AbsolutePosition.X + 500 then return end
+        if input.Position.X >= Window.AbsolutePosition.X + 460 then return end
         dragStartPos = Window.Position
         dragStartMouse = Vector2.new(input.Position.X, input.Position.Y)
     end
-end)
-UserInputService.InputChanged:Connect(function(input)
+end))
+Track(UserInputService.InputChanged:Connect(function(input)
     if dragStartPos and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
         local delta = Vector2.new(input.Position.X, input.Position.Y) - dragStartMouse
         Window.Position = UDim2.new(dragStartPos.X.Scale, dragStartPos.X.Offset + delta.X, dragStartPos.Y.Scale, dragStartPos.Y.Offset + delta.Y)
     end
-end)
-UserInputService.InputEnded:Connect(function(input)
+end))
+Track(UserInputService.InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
         dragStartPos = nil
     end
+end))
+
+local MiniDock = Instance.new("Frame")
+MiniDock.Size = UDim2.new(0, 54, 0, 54)
+MiniDock.Position = UDim2.new(0.5, 250, 0, 20)
+MiniDock.BackgroundTransparency = 1
+MiniDock.Visible = false
+MiniDock.Parent = ScreenGui
+local MiniLogo = BuildLogoX(MiniDock, 54, true)
+local MiniBtn = Instance.new("TextButton")
+MiniBtn.Size = UDim2.new(1, 0, 1, 0)
+MiniBtn.BackgroundTransparency = 1
+MiniBtn.Text = ""
+MiniBtn.Parent = MiniDock
+
+MiniBtn.MouseButton1Click:Connect(function()
+    if Unloaded then return end
+    MiniDock.Visible = false
+    Window.Visible = true
 end)
 
-local MiniBtn = Instance.new("TextButton")
-MiniBtn.Size = UDim2.new(0, 50, 0, 50)
-MiniBtn.Position = UDim2.new(0.5, 280, 0, 10)
-MiniBtn.BackgroundColor3 = Color3.fromRGB(255, 23, 68)
-MiniBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-MiniBtn.Font = Enum.Font.GothamBlack
-MiniBtn.TextSize = 20
-MiniBtn.Text = "X"
-MiniBtn.Visible = false
-MiniBtn.Parent = ScreenGui
-local MiniCorner = Instance.new("UICorner"); MiniCorner.CornerRadius = UDim.new(0, 12); MiniCorner.Parent = MiniBtn
+MinBtn.MouseButton1Click:Connect(function()
+    if Unloaded then return end
+    Window.Visible = false
+    MiniDock.Visible = true
+end)
 
-CloseBtn.MouseButton1Click:Connect(function() Window.Visible = false; MiniBtn.Visible = true end)
-MiniBtn.MouseButton1Click:Connect(function() Window.Visible = true; MiniBtn.Visible = false end)
-MinBtn.MouseButton1Click:Connect(function() Window.Visible = false; MiniBtn.Visible = true end)
+local ConfirmOverlay = Instance.new("Frame")
+ConfirmOverlay.Size = UDim2.new(1, 0, 1, 0)
+ConfirmOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+ConfirmOverlay.BackgroundTransparency = 0.35
+ConfirmOverlay.Visible = false
+ConfirmOverlay.ZIndex = 50
+ConfirmOverlay.Parent = Window
+
+local ConfirmBox = Instance.new("Frame")
+ConfirmBox.Size = UDim2.new(0, 300, 0, 150)
+ConfirmBox.Position = UDim2.new(0.5, -150, 0.5, -75)
+ConfirmBox.BackgroundColor3 = Color3.fromRGB(12, 8, 20)
+ConfirmBox.ZIndex = 51
+ConfirmBox.Parent = ConfirmOverlay
+local CBc = Instance.new("UICorner"); CBc.CornerRadius = UDim.new(0, 12); CBc.Parent = ConfirmBox
+local CBs = Instance.new("UIStroke"); CBs.Thickness = 1.5; CBs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; CBs.Parent = ConfirmBox
+local CBg = MakeGradient(NEON, 100, 0); CBg.Parent = CBs
+
+local CBTitle = Instance.new("TextLabel")
+CBTitle.Size = UDim2.new(1, -20, 0, 28)
+CBTitle.Position = UDim2.new(0, 10, 0, 12)
+CBTitle.BackgroundTransparency = 1
+CBTitle.TextColor3 = Color3.fromRGB(255, 50, 90)
+CBTitle.Font = Enum.Font.GothamBlack
+CBTitle.TextSize = 15
+CBTitle.Text = "ВЫГРУЗИТЬ X-VIRUS?"
+CBTitle.ZIndex = 52
+CBTitle.Parent = ConfirmBox
+
+local CBDesc = Instance.new("TextLabel")
+CBDesc.Size = UDim2.new(1, -20, 0, 34)
+CBDesc.Position = UDim2.new(0, 10, 0, 42)
+CBDesc.BackgroundTransparency = 1
+CBDesc.TextColor3 = Color3.fromRGB(190, 190, 205)
+CBDesc.Font = Enum.Font.GothamMedium
+CBDesc.TextSize = 11
+CBDesc.TextWrapped = true
+CBDesc.Text = "Все функции, ESP, хитбоксы и интерфейс будут полностью отключены."
+CBDesc.ZIndex = 52
+CBDesc.Parent = ConfirmBox
+
+local CBNo = Instance.new("TextButton")
+CBNo.Size = UDim2.new(0, 125, 0, 32)
+CBNo.Position = UDim2.new(0, 12, 1, -44)
+CBNo.BackgroundColor3 = Color3.fromRGB(30, 20, 46)
+CBNo.TextColor3 = Color3.fromRGB(220, 220, 235)
+CBNo.Font = Enum.Font.GothamBold
+CBNo.TextSize = 11
+CBNo.Text = "ОТМЕНА"
+CBNo.ZIndex = 53
+CBNo.Parent = ConfirmBox
+local cbNoC = Instance.new("UICorner"); cbNoC.CornerRadius = UDim.new(0, 7); cbNoC.Parent = CBNo
+
+local CBYes = Instance.new("TextButton")
+CBYes.Size = UDim2.new(0, 125, 0, 32)
+CBYes.Position = UDim2.new(1, -137, 1, -44)
+CBYes.BackgroundColor3 = Color3.fromRGB(140, 18, 42)
+CBYes.TextColor3 = Color3.fromRGB(255, 255, 255)
+CBYes.Font = Enum.Font.GothamBold
+CBYes.TextSize = 11
+CBYes.Text = "ВЫГРУЗИТЬ"
+CBYes.ZIndex = 53
+CBYes.Parent = ConfirmBox
+local cbYesC = Instance.new("UICorner"); cbYesC.CornerRadius = UDim.new(0, 7); cbYesC.Parent = CBYes
+
+CBNo.MouseButton1Click:Connect(function() ConfirmOverlay.Visible = false end)
+CloseBtn.MouseButton1Click:Connect(function()
+    if not Unloaded then ConfirmOverlay.Visible = true end
+end)
+
+Track(RunService.RenderStepped:Connect(function(dt)
+    for _, item in ipairs(ShimmerGradients) do
+        item.gradient.Rotation = (item.gradient.Rotation + item.speed * dt) % 360
+    end
+end))
 
 task.spawn(function()
-    while task.wait(1.2) do
-        TweenService:Create(OnlineDot, TweenInfo.new(0.6), { BackgroundTransparency = 0.6 }):Play()
-        TweenService:Create(OnlineLbl, TweenInfo.new(0.6), { TextTransparency = 0.5 }):Play()
-        task.wait(0.6)
-        TweenService:Create(OnlineDot, TweenInfo.new(0.6), { BackgroundTransparency = 0 }):Play()
-        TweenService:Create(OnlineLbl, TweenInfo.new(0.6), { TextTransparency = 0 }):Play()
+    while not Unloaded and task.wait(1.2) do
+        TweenService:Create(OnlineDot, TweenInfo.new(0.55), { BackgroundTransparency = 0.65 }):Play()
+        TweenService:Create(OnlineLbl, TweenInfo.new(0.55), { TextTransparency = 0.45 }):Play()
+        task.wait(0.55)
+        TweenService:Create(OnlineDot, TweenInfo.new(0.55), { BackgroundTransparency = 0 }):Play()
+        TweenService:Create(OnlineLbl, TweenInfo.new(0.55), { TextTransparency = 0 }):Play()
     end
 end)
 
-local MainTab = CreateTab("Основное", "⚡", true)
-local VisualTab = CreateTab("Визуал", "👁")
-local RadioTab = CreateTab("Рация", "📡")
-local TeamsTab = CreateTab("CUSTOM TEAMS", "👥")
-local WLTab = CreateTab("Whitelist", "🛡")
-local ChatTab = CreateTab("Чат", "💬")
-local FarmTab = CreateTab("Автофарм", "🤖")
+local MainTab = CreateTab("ОСНОВНОЕ", "01", true)
+local VisualTab = CreateTab("ВИЗУАЛ", "02")
+local RadioTab = CreateTab("РАЦИЯ", "03")
+local TeamsTab = CreateTab("КОМАНДЫ", "04")
+local WLTab = CreateTab("WHITELIST", "05")
+local ChatTab = CreateTab("ЧАТ", "06")
+local FarmTab = CreateTab("АВТОФАРМ", "07")
 MakeSection(MainTab, "HITBOX MODE")
-
 local HelmetToggle, NoHelmetToggle
 local helmetEnabled = true
 local noHelmetEnabled = false
@@ -544,22 +751,22 @@ NoHelmetToggle = MakeToggle(MainTab, "ESP + Hitbox (NO Шлем)", false, functi
     Config.ESP_Enabled = helmetEnabled or noHelmetEnabled
 end)
 
-MakeSection(VisualTab, "VISUALS")
+MakeSection(VisualTab, "VISUAL ENGINE")
 MakeToggle(VisualTab, "Fullbright", false, function(v)
     Config.Fullbright_Enabled = v
     SetFullbright(v)
 end)
 
-MakeSection(RadioTab, "RADIO")
+MakeSection(RadioTab, "RADIO FREQUENCY")
 local function PressKey(keyCode)
     VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
     task.wait(0.1)
     VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
 end
-MakeButton(RadioTab, "📡 BBL Рация (F3)", function() PressKey(Enum.KeyCode.F3) end)
-MakeButton(RadioTab, "📡 COR Рация (F4)", function() PressKey(Enum.KeyCode.F4) end, Color3.fromRGB(168, 85, 247))
-MakeSection(TeamsTab, "TEAM OVERRIDES — клик включит ESP/Hitbox на команде")
+MakeButton(RadioTab, "BBL РАЦИЯ [F3]", function() PressKey(Enum.KeyCode.F3) end)
+MakeButton(RadioTab, "COR РАЦИЯ [F4]", function() PressKey(Enum.KeyCode.F4) end, false)
 
+MakeSection(TeamsTab, "TEAM OVERRIDES")
 for _, teamName in ipairs(AllTeams) do
     local toggle = MakeToggle(TeamsTab, teamName, false, function(v)
         if not isUpdatingUI then
@@ -569,14 +776,27 @@ for _, teamName in ipairs(AllTeams) do
     TeamToggles[teamName] = toggle
 end
 
-task.spawn(function() task.wait(0.5); UpdateTeamUI() end)
-LocalPlayer:GetPropertyChangedSignal("Team"):Connect(UpdateTeamUI)
+task.spawn(function() task.wait(0.5); if not Unloaded then UpdateTeamUI() end end)
+Track(LocalPlayer:GetPropertyChangedSignal("Team"):Connect(function()
+    if not Unloaded then UpdateTeamUI() end
+end))
 local WLGui = nil
 local WLPlayersList = nil
 local WLList = nil
+local lastWLSig = ""
 
-local function RefreshWhitelistUI()
+local function RefreshWhitelistUI(force)
     if not WLGui or not WLPlayersList or not WLList then return end
+    local sigParts = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then table.insert(sigParts, p.Name) end
+    end
+    for name, _ in pairs(Config.Whitelist) do table.insert(sigParts, "WL:" .. name) end
+    table.sort(sigParts)
+    local sig = table.concat(sigParts, ",")
+    if not force and sig == lastWLSig then return end
+    lastWLSig = sig
+
     for _, ch in ipairs(WLPlayersList:GetChildren()) do
         if ch:IsA("TextButton") then ch:Destroy() end
     end
@@ -589,11 +809,11 @@ local function RefreshWhitelistUI()
         if p ~= LocalPlayer and not Config.Whitelist[p.Name] then
             i = i + 1
             local b = Instance.new("TextButton")
-            b.Size = UDim2.new(1, -10, 0, 26)
-            b.Position = UDim2.new(0, 5, 0, (i - 1) * 28)
-            b.BackgroundColor3 = Color3.fromRGB(24, 16, 36)
-            b.TextColor3 = Color3.fromRGB(220, 220, 230)
-            b.TextSize = 12
+            b.Size = UDim2.new(1, -8, 0, 26)
+            b.Position = UDim2.new(0, 4, 0, (i - 1) * 28)
+            b.BackgroundColor3 = Color3.fromRGB(20, 14, 32)
+            b.TextColor3 = Color3.fromRGB(220, 220, 235)
+            b.TextSize = 11
             b.Font = Enum.Font.GothamMedium
             b.Text = "  " .. p.Name
             b.TextXAlignment = Enum.TextXAlignment.Left
@@ -601,7 +821,7 @@ local function RefreshWhitelistUI()
             local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = b
             b.MouseButton1Click:Connect(function()
                 Config.Whitelist[p.Name] = true
-                RefreshWhitelistUI()
+                RefreshWhitelistUI(true)
             end)
         end
     end
@@ -611,18 +831,18 @@ local function RefreshWhitelistUI()
     for name, _ in pairs(Config.Whitelist) do
         j = j + 1
         local row = Instance.new("Frame")
-        row.Size = UDim2.new(1, -10, 0, 26)
-        row.Position = UDim2.new(0, 5, 0, (j - 1) * 28)
-        row.BackgroundColor3 = Color3.fromRGB(36, 16, 24)
+        row.Size = UDim2.new(1, -8, 0, 26)
+        row.Position = UDim2.new(0, 4, 0, (j - 1) * 28)
+        row.BackgroundColor3 = Color3.fromRGB(34, 14, 24)
         row.Parent = WLList
         local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 6); rc.Parent = row
 
         local nameLbl = Instance.new("TextLabel")
-        nameLbl.Size = UDim2.new(1, -34, 1, 0)
+        nameLbl.Size = UDim2.new(1, -32, 1, 0)
         nameLbl.Position = UDim2.new(0, 8, 0, 0)
         nameLbl.BackgroundTransparency = 1
-        nameLbl.TextColor3 = Color3.fromRGB(255, 180, 180)
-        nameLbl.TextSize = 12
+        nameLbl.TextColor3 = Color3.fromRGB(255, 175, 185)
+        nameLbl.TextSize = 11
         nameLbl.Font = Enum.Font.GothamMedium
         nameLbl.Text = name
         nameLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -630,17 +850,17 @@ local function RefreshWhitelistUI()
 
         local xBtn = Instance.new("TextButton")
         xBtn.Size = UDim2.new(0, 22, 0, 22)
-        xBtn.Position = UDim2.new(1, -26, 0, 2)
-        xBtn.BackgroundColor3 = Color3.fromRGB(120, 25, 35)
+        xBtn.Position = UDim2.new(1, -25, 0, 2)
+        xBtn.BackgroundColor3 = Color3.fromRGB(115, 22, 36)
         xBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
         xBtn.Font = Enum.Font.GothamBlack
-        xBtn.TextSize = 12
+        xBtn.TextSize = 11
         xBtn.Text = "X"
         xBtn.Parent = row
         local xc = Instance.new("UICorner"); xc.CornerRadius = UDim.new(0, 6); xc.Parent = xBtn
         xBtn.MouseButton1Click:Connect(function()
             Config.Whitelist[name] = nil
-            RefreshWhitelistUI()
+            RefreshWhitelistUI(true)
         end)
     end
     WLList.CanvasSize = UDim2.new(0, 0, 0, math.max(0, j * 28))
@@ -655,61 +875,55 @@ local function CreateWLGui()
     WLGui.IgnoreGuiInset = true
 
     local f = Instance.new("Frame")
-    f.Size = UDim2.new(0, 560, 0, 320)
-    f.Position = UDim2.new(0.5, -280, 0.5, -160)
-    f.BackgroundColor3 = Color3.fromRGB(10, 6, 16)
+    f.Size = UDim2.new(0, 540, 0, 310)
+    f.Position = UDim2.new(0.5, -270, 0.5, -155)
+    f.BackgroundColor3 = Color3.fromRGB(8, 6, 14)
     f.Parent = WLGui
     local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(0, 14); fc.Parent = f
     local fs = Instance.new("UIStroke")
-    fs.Thickness = 1.5; fs.Transparency = 0.15; fs.Parent = f
-    local fsg = Instance.new("UIGradient")
-    fsg.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 23, 68)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(168, 85, 247)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 229, 255)),
-    })
-    fsg.Parent = fs
+    fs.Thickness = 1.6; fs.Transparency = 0.1; fs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; fs.Parent = f
+    local fsg = MakeGradient(NEON, 120, 0); fsg.Parent = fs
 
     local title = Instance.new("TextLabel")
     title.Size = UDim2.new(1, -20, 0, 28)
-    title.Position = UDim2.new(0, 10, 0, 6)
+    title.Position = UDim2.new(0, 12, 0, 8)
     title.BackgroundTransparency = 1
     title.TextColor3 = Color3.fromRGB(255, 255, 255)
     title.Font = Enum.Font.GothamBlack
-    title.TextSize = 15
-    title.Text = "WHITELIST — клик по игроку добавит, X уберёт"
+    title.TextSize = 14
+    title.Text = "WHITELIST CONTROL"
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.Parent = f
 
     local leftLbl = Instance.new("TextLabel")
-    leftLbl.Size = UDim2.new(0.5, -15, 0, 20)
-    leftLbl.Position = UDim2.new(0, 10, 0, 38)
+    leftLbl.Size = UDim2.new(0.5, -15, 0, 18)
+    leftLbl.Position = UDim2.new(0, 12, 0, 38)
     leftLbl.BackgroundTransparency = 1
-    leftLbl.TextColor3 = Color3.fromRGB(0, 255, 136)
-    leftLbl.TextSize = 12
-    leftLbl.Font = Enum.Font.GothamBold
-    leftLbl.Text = "Игроки на сервере"
+    leftLbl.TextColor3 = Color3.fromRGB(0, 235, 140)
+    leftLbl.TextSize = 10
+    leftLbl.Font = Enum.Font.Code
+    leftLbl.Text = "SERVER PLAYERS"
     leftLbl.TextXAlignment = Enum.TextXAlignment.Left
     leftLbl.Parent = f
 
     local rightLbl = Instance.new("TextLabel")
-    rightLbl.Size = UDim2.new(0.5, -15, 0, 20)
+    rightLbl.Size = UDim2.new(0.5, -15, 0, 18)
     rightLbl.Position = UDim2.new(0.5, 5, 0, 38)
     rightLbl.BackgroundTransparency = 1
-    rightLbl.TextColor3 = Color3.fromRGB(255, 100, 120)
-    rightLbl.TextSize = 12
-    rightLbl.Font = Enum.Font.GothamBold
-    rightLbl.Text = "В Whitelist"
+    rightLbl.TextColor3 = Color3.fromRGB(255, 65, 100)
+    rightLbl.TextSize = 10
+    rightLbl.Font = Enum.Font.Code
+    rightLbl.Text = "IGNORED / WHITELIST"
     rightLbl.TextXAlignment = Enum.TextXAlignment.Left
     rightLbl.Parent = f
 
     WLPlayersList = Instance.new("ScrollingFrame")
     WLPlayersList.Size = UDim2.new(0.5, -15, 1, -70)
-    WLPlayersList.Position = UDim2.new(0, 10, 0, 62)
-    WLPlayersList.BackgroundColor3 = Color3.fromRGB(18, 12, 26)
-    WLPlayersList.BackgroundTransparency = 0.4
+    WLPlayersList.Position = UDim2.new(0, 10, 0, 60)
+    WLPlayersList.BackgroundColor3 = Color3.fromRGB(14, 10, 22)
+    WLPlayersList.BackgroundTransparency = 0.35
     WLPlayersList.BorderSizePixel = 0
-    WLPlayersList.ScrollBarThickness = 4
+    WLPlayersList.ScrollBarThickness = 3
     WLPlayersList.ScrollBarImageColor3 = Color3.fromRGB(255, 23, 68)
     WLPlayersList.CanvasSize = UDim2.new(0, 0, 0, 0)
     WLPlayersList.Parent = f
@@ -717,33 +931,34 @@ local function CreateWLGui()
 
     WLList = Instance.new("ScrollingFrame")
     WLList.Size = UDim2.new(0.5, -15, 1, -70)
-    WLList.Position = UDim2.new(0.5, 5, 0, 62)
-    WLList.BackgroundColor3 = Color3.fromRGB(18, 12, 26)
-    WLList.BackgroundTransparency = 0.4
+    WLList.Position = UDim2.new(0.5, 5, 0, 60)
+    WLList.BackgroundColor3 = Color3.fromRGB(14, 10, 22)
+    WLList.BackgroundTransparency = 0.35
     WLList.BorderSizePixel = 0
-    WLList.ScrollBarThickness = 4
+    WLList.ScrollBarThickness = 3
     WLList.ScrollBarImageColor3 = Color3.fromRGB(255, 23, 68)
     WLList.CanvasSize = UDim2.new(0, 0, 0, 0)
     WLList.Parent = f
     local rc2 = Instance.new("UICorner"); rc2.CornerRadius = UDim.new(0, 8); rc2.Parent = WLList
 
-    RefreshWhitelistUI()
+    RefreshWhitelistUI(true)
 end
 
 MakeToggle(WLTab, "Показать окно Whitelist", false, function(v) Config.WhitelistOpen = v end)
-MakeParagraph(WLTab, "Как это работает",
-    "Слева список игроков на сервере. Клик по нику — добавить в WL. В WL они не получат ESP/Hitbox. Справа список WL с крестиком X для удаления. Обновляется раз в секунду.")
+MakeParagraph(WLTab, "WHITELIST SYSTEM",
+    "Слева игроки сервера — клик добавляет в белый список (на них не действует ESP и хитбокс). Справа активный список с кнопкой X для удаления.")
 
 task.spawn(function()
-    while task.wait(1) do
-        if Config.WhitelistOpen then
+    while not Unloaded and task.wait(1) do
+        if Config.WhitelistOpen and not Unloaded then
             if not WLGui then CreateWLGui() end
-            RefreshWhitelistUI()
+            RefreshWhitelistUI(false)
         else
-            if WLGui then WLGui:Destroy(); WLGui = nil; WLPlayersList = nil; WLList = nil end
+            if WLGui then WLGui:Destroy(); WLGui = nil; WLPlayersList = nil; WLList = nil; lastWLSig = "" end
         end
     end
 end)
+
 local ESP_Cache = {}
 local ESP_Folder = Instance.new("Folder")
 ESP_Folder.Name = "XVirusESP"
@@ -761,7 +976,8 @@ local function CreateESP(player)
 
     ESP_Cache[player] = { Highlight = highlight, NameText = nameText, Conn = nil }
 
-    ESP_Cache[player].Conn = RunService.RenderStepped:Connect(function()
+    ESP_Cache[player].Conn = Track(RunService.RenderStepped:Connect(function()
+        if Unloaded then return end
         local cache = ESP_Cache[player]
         if not cache then return end
         local char = player.Character
@@ -792,19 +1008,19 @@ local function CreateESP(player)
         else
             nameText.Visible = false
         end
-    end)
+    end))
 end
 
 for _, p in ipairs(Players:GetPlayers()) do CreateESP(p) end
-Players.PlayerAdded:Connect(CreateESP)
-Players.PlayerRemoving:Connect(function(player)
+Track(Players.PlayerAdded:Connect(CreateESP))
+Track(Players.PlayerRemoving:Connect(function(player)
     if ESP_Cache[player] then
         if ESP_Cache[player].Highlight then ESP_Cache[player].Highlight:Destroy() end
         if ESP_Cache[player].NameText then ESP_Cache[player].NameText:Remove() end
         if ESP_Cache[player].Conn then ESP_Cache[player].Conn:Disconnect() end
         ESP_Cache[player] = nil
     end
-end)
+end))
 
 local OriginalData = {}
 
@@ -841,8 +1057,8 @@ local function GetHelmetHandle(character)
     return nil
 end
 
-RunService.RenderStepped:Connect(function()
-    if not Config.ESP_Enabled then return end
+Track(RunService.RenderStepped:Connect(function()
+    if Unloaded or not Config.ESP_Enabled then return end
     for _, player in ipairs(Players:GetPlayers()) do
         if player == LocalPlayer then continue end
         local char = player.Character
@@ -881,11 +1097,11 @@ RunService.RenderStepped:Connect(function()
             end
         end
     end
-end)
+end))
 
-LocalPlayer.CharacterAdded:Connect(function()
+Track(LocalPlayer.CharacterAdded:Connect(function()
     for p, _ in pairs(OriginalData) do ResetHitbox(p) end
-end)
+end))
 local ChatUI = nil
 
 local function SendMeMessage(text)
@@ -915,7 +1131,7 @@ local function SendMeMessage(text)
 end
 
 local function CreateChatUI()
-    if ChatUI then return end
+    if ChatUI or Unloaded then return end
     ChatUI = Instance.new("ScreenGui")
     ChatUI.Name = "XVirusChat"
     ChatUI.Parent = CoreGui
@@ -923,57 +1139,60 @@ local function CreateChatUI()
     ChatUI.IgnoreGuiInset = true
 
     local openBtn = Instance.new("TextButton")
-    openBtn.Size = UDim2.new(0, 58, 0, 58)
-    openBtn.Position = UDim2.new(1, -70, 0, 60)
-    openBtn.BackgroundColor3 = Color3.fromRGB(255, 23, 68)
+    openBtn.Size = UDim2.new(0, 52, 0, 52)
+    openBtn.Position = UDim2.new(1, -64, 0, 56)
+    openBtn.BackgroundColor3 = Color3.fromRGB(12, 8, 20)
     openBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
     openBtn.Font = Enum.Font.GothamBlack
-    openBtn.TextSize = 12
-    openBtn.Text = "ЧАТ"
+    openBtn.TextSize = 11
+    openBtn.Text = "ME"
     openBtn.Parent = ChatUI
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = openBtn
+    local st = Instance.new("UIStroke"); st.Thickness = 1.5; st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; st.Parent = openBtn
+    local sg = MakeGradient(NEON, 120, 0); sg.Parent = st
 
     local inputFrame = Instance.new("Frame")
-    inputFrame.Size = UDim2.new(0, 370, 0, 50)
-    inputFrame.Position = UDim2.new(0.5, -185, 1, -120)
-    inputFrame.BackgroundColor3 = Color3.fromRGB(14, 10, 22)
+    inputFrame.Size = UDim2.new(0, 360, 0, 48)
+    inputFrame.Position = UDim2.new(0.5, -180, 1, -115)
+    inputFrame.BackgroundColor3 = Color3.fromRGB(12, 8, 20)
     inputFrame.Visible = false
     inputFrame.Parent = ChatUI
     local ifc = Instance.new("UICorner"); ifc.CornerRadius = UDim.new(0, 10); ifc.Parent = inputFrame
-    local ifs = Instance.new("UIStroke"); ifs.Color = Color3.fromRGB(255, 23, 68); ifs.Thickness = 1.5; ifs.Parent = inputFrame
+    local ifs = Instance.new("UIStroke"); ifs.Thickness = 1.4; ifs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; ifs.Parent = inputFrame
+    local ifsg = MakeGradient(NEON, 100, 0); ifsg.Parent = ifs
 
     local textBox = Instance.new("TextBox")
-    textBox.Size = UDim2.new(1, -85, 1, -10)
-    textBox.Position = UDim2.new(0, 5, 0, 5)
-    textBox.BackgroundColor3 = Color3.fromRGB(30, 20, 42)
+    textBox.Size = UDim2.new(1, -74, 1, -10)
+    textBox.Position = UDim2.new(0, 6, 0, 5)
+    textBox.BackgroundColor3 = Color3.fromRGB(22, 14, 34)
     textBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-    textBox.PlaceholderText = "Текст для /me ..."
+    textBox.PlaceholderText = "/me сообщение..."
     textBox.PlaceholderColor3 = Color3.fromRGB(120, 120, 140)
     textBox.Text = ""
-    textBox.TextSize = 14
-    textBox.Font = Enum.Font.Gotham
+    textBox.TextSize = 13
+    textBox.Font = Enum.Font.GothamMedium
     textBox.ClearTextOnFocus = false
     textBox.Parent = inputFrame
     local tbc = Instance.new("UICorner"); tbc.CornerRadius = UDim.new(0, 6); tbc.Parent = textBox
 
     local sendBtn = Instance.new("TextButton")
-    sendBtn.Size = UDim2.new(0, 70, 1, -10)
-    sendBtn.Position = UDim2.new(1, -75, 0, 5)
-    sendBtn.BackgroundColor3 = Color3.fromRGB(0, 180, 100)
+    sendBtn.Size = UDim2.new(0, 58, 1, -10)
+    sendBtn.Position = UDim2.new(1, -62, 0, 5)
+    sendBtn.BackgroundColor3 = Color3.fromRGB(22, 110, 72)
     sendBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    sendBtn.Text = "→"
-    sendBtn.TextSize = 22
+    sendBtn.Text = "SEND"
+    sendBtn.TextSize = 11
     sendBtn.Font = Enum.Font.GothamBlack
     sendBtn.Parent = inputFrame
     local sbc = Instance.new("UICorner"); sbc.CornerRadius = UDim.new(0, 6); sbc.Parent = sendBtn
 
     local closeBtn = Instance.new("TextButton")
-    closeBtn.Size = UDim2.new(0, 26, 0, 26)
-    closeBtn.Position = UDim2.new(1, -30, -1, 4)
-    closeBtn.BackgroundColor3 = Color3.fromRGB(120, 30, 40)
+    closeBtn.Size = UDim2.new(0, 24, 0, 24)
+    closeBtn.Position = UDim2.new(1, -28, -1, 4)
+    closeBtn.BackgroundColor3 = Color3.fromRGB(105, 20, 36)
     closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
     closeBtn.Text = "X"
-    closeBtn.TextSize = 12
+    closeBtn.TextSize = 11
     closeBtn.Font = Enum.Font.GothamBlack
     closeBtn.Parent = inputFrame
     local cbc = Instance.new("UICorner"); cbc.CornerRadius = UDim.new(0, 6); cbc.Parent = closeBtn
@@ -982,7 +1201,6 @@ local function CreateChatUI()
         pcall(function() textBox:ReleaseFocus() end)
         inputFrame.Visible = false
         textBox.Text = ""
-        openBtn.BackgroundColor3 = Color3.fromRGB(255, 23, 68)
     end
     local function SendAndClose()
         local text = textBox.Text
@@ -992,7 +1210,6 @@ local function CreateChatUI()
     openBtn.MouseButton1Click:Connect(function()
         inputFrame.Visible = not inputFrame.Visible
         if inputFrame.Visible then
-            openBtn.BackgroundColor3 = Color3.fromRGB(0, 180, 100)
             task.wait()
             pcall(function() textBox:CaptureFocus() end)
         else CloseInput() end
@@ -1002,7 +1219,7 @@ local function CreateChatUI()
     textBox.FocusLost:Connect(function(enterPressed) if enterPressed then SendAndClose() end end)
 end
 
-MakeToggle(ChatTab, "Показать кнопку чата на экране", false, function(v)
+MakeToggle(ChatTab, "Показать кнопку чата /me", false, function(v)
     if v then CreateChatUI()
     else if ChatUI then ChatUI:Destroy(); ChatUI = nil end end
 end)
@@ -1043,7 +1260,7 @@ local function KickForAdmin(name)
 end
 
 local function CreateFarmUI()
-    if FarmUI then return end
+    if FarmUI or Unloaded then return end
     FarmUI = Instance.new("ScreenGui")
     FarmUI.Name = "XVirusFarm"
     FarmUI.Parent = CoreGui
@@ -1051,57 +1268,59 @@ local function CreateFarmUI()
     FarmUI.IgnoreGuiInset = true
 
     local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(0, 180, 0, 105)
-    frame.Position = UDim2.new(1, -195, 0.5, -52)
-    frame.BackgroundColor3 = Color3.fromRGB(10, 6, 16)
-    frame.BackgroundTransparency = 0.2
+    frame.Size = UDim2.new(0, 190, 0, 108)
+    frame.Position = UDim2.new(1, -202, 0.5, -54)
+    frame.BackgroundColor3 = Color3.fromRGB(10, 6, 18)
+    frame.BackgroundTransparency = 0.12
     frame.Active = false
     frame.Parent = FarmUI
     local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(0, 10); fc.Parent = frame
-    local fs = Instance.new("UIStroke"); fs.Color = Color3.fromRGB(0, 255, 136); fs.Thickness = 1; fs.Transparency = 0.4; fs.Parent = frame
+    local fs = Instance.new("UIStroke"); fs.Thickness = 1.3; fs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; fs.Parent = frame
+    local fsg = MakeGradient({Color3.fromRGB(0, 240, 140), Color3.fromRGB(0, 190, 255), Color3.fromRGB(0, 240, 140)}, 90, 0)
+    fsg.Parent = fs
 
     local h = Instance.new("TextLabel")
-    h.Size = UDim2.new(1, -10, 0, 20)
-    h.Position = UDim2.new(0, 5, 0, 3)
+    h.Size = UDim2.new(1, -12, 0, 20)
+    h.Position = UDim2.new(0, 6, 0, 4)
     h.BackgroundTransparency = 1
-    h.TextColor3 = Color3.fromRGB(0, 255, 136)
-    h.Text = "АВТОФАРМ"
-    h.TextSize = 13
-    h.Font = Enum.Font.GothamBlack
+    h.TextColor3 = Color3.fromRGB(0, 240, 145)
+    h.Text = "FARM MONITOR"
+    h.TextSize = 11
+    h.Font = Enum.Font.Code
     h.TextXAlignment = Enum.TextXAlignment.Left
     h.Parent = frame
 
     local nowLbl = Instance.new("TextLabel")
-    nowLbl.Size = UDim2.new(1, -10, 0, 18)
-    nowLbl.Position = UDim2.new(0, 5, 0, 26)
+    nowLbl.Size = UDim2.new(1, -12, 0, 18)
+    nowLbl.Position = UDim2.new(0, 6, 0, 26)
     nowLbl.BackgroundTransparency = 1
     nowLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-    nowLbl.TextSize = 12
-    nowLbl.Font = Enum.Font.Gotham
+    nowLbl.TextSize = 11
+    nowLbl.Font = Enum.Font.GothamBold
     nowLbl.TextXAlignment = Enum.TextXAlignment.Left
-    nowLbl.Text = "Сейчас: ..."
+    nowLbl.Text = "NOW: ..."
     nowLbl.Parent = frame
 
     local beforeLbl = Instance.new("TextLabel")
-    beforeLbl.Size = UDim2.new(1, -10, 0, 18)
-    beforeLbl.Position = UDim2.new(0, 5, 0, 46)
+    beforeLbl.Size = UDim2.new(1, -12, 0, 18)
+    beforeLbl.Position = UDim2.new(0, 6, 0, 46)
     beforeLbl.BackgroundTransparency = 1
-    beforeLbl.TextColor3 = Color3.fromRGB(160, 160, 180)
-    beforeLbl.TextSize = 12
-    beforeLbl.Font = Enum.Font.Gotham
+    beforeLbl.TextColor3 = Color3.fromRGB(160, 160, 185)
+    beforeLbl.TextSize = 11
+    beforeLbl.Font = Enum.Font.GothamMedium
     beforeLbl.TextXAlignment = Enum.TextXAlignment.Left
-    beforeLbl.Text = "Было: ..."
+    beforeLbl.Text = "START: ..."
     beforeLbl.Parent = frame
 
     local gainedLbl = Instance.new("TextLabel")
-    gainedLbl.Size = UDim2.new(1, -10, 0, 18)
-    gainedLbl.Position = UDim2.new(0, 5, 0, 66)
+    gainedLbl.Size = UDim2.new(1, -12, 0, 18)
+    gainedLbl.Position = UDim2.new(0, 6, 0, 66)
     gainedLbl.BackgroundTransparency = 1
-    gainedLbl.TextColor3 = Color3.fromRGB(0, 255, 136)
-    gainedLbl.TextSize = 12
+    gainedLbl.TextColor3 = Color3.fromRGB(0, 240, 145)
+    gainedLbl.TextSize = 11
     gainedLbl.Font = Enum.Font.GothamBold
     gainedLbl.TextXAlignment = Enum.TextXAlignment.Left
-    gainedLbl.Text = "Получено: 0"
+    gainedLbl.Text = "EARNED: 0"
     gainedLbl.Parent = frame
 
     FarmLabels.Now = nowLbl
@@ -1163,7 +1382,7 @@ local function StopFarm()
 end
 
 FarmToggle = MakeToggle(FarmTab, "Автофарм минут (невидимый)", false, function(v)
-    if isSettingToggle then return end
+    if isSettingToggle or Unloaded then return end
     if v then
         local admins = GetAdminsOnServer()
         if #admins > 0 then
@@ -1173,7 +1392,7 @@ FarmToggle = MakeToggle(FarmTab, "Автофарм минут (невидимы�
                 for i = 1, 5 do table.insert(shown, admins[i]) end
                 table.insert(shown, "...+" .. (#admins - 5))
             end
-            Notify("❌ НЕЛЬЗЯ ВКЛЮЧИТЬ", #admins .. " админ(ов): " .. table.concat(shown, ", "), 10)
+            Notify("НЕЛЬЗЯ ВКЛЮЧИТЬ", #admins .. " админ(ов): " .. table.concat(shown, ", "), 10)
             isSettingToggle = true
             task.wait(0.05)
             if FarmToggle then pcall(function() FarmToggle:Set(false, true) end) end
@@ -1182,42 +1401,76 @@ FarmToggle = MakeToggle(FarmTab, "Автофарм минут (невидимы�
             return
         end
         Config.AutoFarm_Enabled = true
-        Notify("✅ Автофарм запущен", "Админов нет. Персонаж спрятан.", 5)
+        Notify("АВТОФАРМ ЗАПУЩЕН", "Админов нет. Персонаж скрыт.", 5)
         StartFarm()
     else
         Config.AutoFarm_Enabled = false
         StopFarm()
-        Notify("Автофарм выключен", "Персонаж возвращён на место.", 5)
+        Notify("АВТОФАРМ ВЫКЛЮЧЕН", "Персонаж возвращён.", 5)
     end
 end)
 
-Players.PlayerAdded:Connect(function(player)
+Track(Players.PlayerAdded:Connect(function(player)
     if Config.AutoFarm_Enabled and IsAdmin(player.Name) then KickForAdmin(player.Name) end
-end)
+end))
 
-LocalPlayer.CharacterAdded:Connect(function()
-    if Config.AutoFarm_Enabled then
+Track(LocalPlayer.CharacterAdded:Connect(function()
+    if Config.AutoFarm_Enabled and not Unloaded then
         task.wait(1)
         Config.FarmSavedPos = nil
         Config.FarmSavedParts = {}
         StartFarm()
     end
-end)
+end))
 
 task.spawn(function()
-    while task.wait(1) do
+    while not Unloaded and task.wait(1) do
         if Config.AutoFarm_Enabled and FarmLabels.Now then
             local ls = LocalPlayer:FindFirstChild("leaderstats")
             local mins = ls and ls:FindFirstChild("Minutes")
             if mins then
                 local cur = mins.Value
                 local before = Config.MinutesBeforeFarm
-                FarmLabels.Now.Text = "Сейчас: " .. tostring(cur)
-                FarmLabels.Before.Text = "Было: " .. tostring(before)
-                FarmLabels.Gained.Text = "Получено: " .. (cur - before)
+                FarmLabels.Now.Text = "NOW: " .. tostring(cur)
+                FarmLabels.Before.Text = "START: " .. tostring(before)
+                FarmLabels.Gained.Text = "EARNED: " .. tostring(cur - before)
             end
         end
     end
 end)
 
-Notify("X-VIRUS [Zero-day virus]", "Private build loaded. Добро пожаловать.", 6)
+local function UnloadHub()
+    if Unloaded then return end
+    Unloaded = true
+
+    pcall(function() StopFarm() end)
+    pcall(function() SetFullbright(false) end)
+    for p, _ in pairs(OriginalData) do ResetHitbox(p) end
+    for _, cache in pairs(ESP_Cache) do
+        if cache.Highlight then cache.Highlight:Destroy() end
+        if cache.NameText then cache.NameText:Remove() end
+    end
+    if ESP_Folder then ESP_Folder:Destroy() end
+
+    for _, conn in ipairs(AllConnections) do
+        pcall(function() conn:Disconnect() end)
+    end
+    AllConnections = {}
+
+    if WLGui then WLGui:Destroy(); WLGui = nil end
+    if ChatUI then ChatUI:Destroy(); ChatUI = nil end
+    if FarmUI then FarmUI:Destroy(); FarmUI = nil end
+    if ScreenGui then ScreenGui:Destroy(); ScreenGui = nil end
+
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "X-VIRUS", Text = "Скрипт полностью выгружен.", Duration = 4
+        })
+    end)
+end
+
+CBYes.MouseButton1Click:Connect(function()
+    UnloadHub()
+end)
+
+Notify("X-VIRUS [Zero-day virus]", "Интерфейс переработан. Приватная сборка активна.", 5)
