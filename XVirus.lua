@@ -49,7 +49,7 @@ local Config = {
     FarmSavedParts = {},
     MinutesBeforeFarm = 0,
     FClassCraft_Enabled = false,
-    ReactorMonitor_Enabled = true,
+    ReactorMonitor_Enabled = false,
     PingFPS_Enabled = true,
     Whitelist = {},
     WhitelistOpen = false,
@@ -368,9 +368,10 @@ local TabButtons = {}
 local TabOrder = {}
 local CurrentTab = nil
 
+-- Позиция MiniDock возвращена на прежнюю
 local MiniDock = Instance.new("Frame")
 MiniDock.Size = UDim2.new(0, 54, 0, 54)
-MiniDock.Position = UDim2.new(1, -70, 0, 190)
+MiniDock.Position = UDim2.new(0.5, 250, 0, 20)
 MiniDock.BackgroundTransparency = 1
 MiniDock.Visible = false
 MiniDock.Parent = ScreenGui
@@ -459,7 +460,7 @@ local function SelectTab(name)
             TweenService:Create(ind, TweenInfo.new(0.18), { BackgroundTransparency = active and 0 or 1 }):Play()
         end
         TweenService:Create(btn, TweenInfo.new(0.15), {
-            BackgroundColor3 = active and Theme.rowActive or Theme.row,
+            BackgroundColor3 = active and Color3.fromRGB(34, 12, 20) or Theme.row,
             BackgroundTransparency = active and 0.05 or 0.45,
         }):Play()
         local lbl = btn:FindFirstChild("Label")
@@ -549,7 +550,6 @@ local function CreateTab(name, codeTag, default)
     return container
 end
 
--- ТУМБЛЕР: TextButton + MouseButton1Click (клик только на тап, не на скролл)
 local function MakeToggle(parent, name, default, callback)
     local row = Instance.new("TextButton")
     row.Size = UDim2.new(1, 0, 0, 38)
@@ -605,7 +605,6 @@ local function MakeToggle(parent, name, default, callback)
     end
     function obj:Get() return state end
 
-    -- Защита от случайного нажатия при скролле
     local downPos = nil
     local moved = false
     row.InputBegan:Connect(function(input)
@@ -748,7 +747,6 @@ local function MakeHint(parent, text)
     return lbl
 end
 
--- Анимации окна
 local function PlayOpenAnim()
     Window.Visible = true
     Window.Size = UDim2.new(0, 0, 0, 0)
@@ -811,7 +809,6 @@ MiniBtn.MouseButton1Click:Connect(function()
     if not Unloaded then RestoreFromDock() end
 end)
 
--- Драг окна
 local dragStartPos, dragStartMouse
 Track(Header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -833,14 +830,12 @@ Track(UserInputService.InputEnded:Connect(function(input)
     end
 end))
 
--- Шиммер (переливание)
 Track(RunService.RenderStepped:Connect(function(dt)
     for _, item in ipairs(ShimmerGradients) do
         item.gradient.Rotation = (item.gradient.Rotation + item.speed * dt) % 360
     end
 end))
 
--- Пульс ONLINE
 task.spawn(function()
     while not Unloaded and task.wait(1.2) do
         TweenService:Create(OnlineDot, TweenInfo.new(0.55), { BackgroundTransparency = 0.65 }):Play()
@@ -851,7 +846,6 @@ task.spawn(function()
     end
 end)
 
--- 12 вкладок
 local ESPTab = CreateTab("ESP", "01", true)
 local HitboxTab = CreateTab("HITBOX", "02")
 local VisualTab = CreateTab("ВИЗУАЛ", "03")
@@ -866,12 +860,11 @@ local TimersTab = CreateTab("ПОКАЗАТЕЛИ", "11")
 local SettingsTab = CreateTab("НАСТРОЙКИ", "12")
 
 PlayOpenAnim()
--- ===== ESP =====
 MakeSection(ESPTab, "ESP (WALLHACK)")
 MakeToggle(ESPTab, "ESP (обводка + ник)", true, function(v)
     Config.ESP_Enabled = v
 end)
-MakeHint(ESPTab, "ESP: обводка модели игрока цветом его команды + ник с названием команды над головой. Видно сквозь стены (Highlight AlwaysOnTop). Отключается для союзников, игроков из Whitelist и тех, кто вне зоны стриминга. Работает независимо от хитбокса — можно выключить ESP и оставить только хитбокс, или наоборот.")
+MakeHint(ESPTab, "ESP: обводка модели игрока цветом его команды + ник с названием команды над головой. Видно сквозь стены (Highlight AlwaysOnTop). Отключается для союзников, игроков из Whitelist и тех, кто вне зоны стриминга.")
 
 local ESP_Cache = {}
 local ESP_Folder = Instance.new("Folder")
@@ -941,7 +934,6 @@ Track(Players.PlayerRemoving:Connect(function(player)
     end
 end))
 
--- ===== HITBOX =====
 local OriginalData = {}
 
 local function ResetHitbox(player)
@@ -1005,7 +997,7 @@ HelmetToggle = MakeToggle(HitboxTab, "Hitbox (Шлем)", true, function(v)
     end
     UpdateHitboxEnabled()
 end)
-MakeHint(HitboxTab, "Хитбокс раздувает голову (куб 10x10x10) и невидимый шлем (10.5x10.5x10.5). Пуля сначала врезается в шлем (снимает броню), потом в голову. Wall Check: если цель за стеной — хитбокс выключается. Работает только на врагах (Team Check + Whitelist).")
+MakeHint(HitboxTab, "Хитбокс раздувает голову (куб 10x10x10) и невидимый шлем (10.5x10.5x10.5). Пуля сначала врезается в шлем (снимает броню), потом в голову. Wall Check: если цель за стеной — хитбокс выключается.")
 
 NoHelmetToggle = MakeToggle(HitboxTab, "Hitbox (NO Шлем)", false, function(v)
     noHelmetEnabled = v
@@ -1018,7 +1010,7 @@ NoHelmetToggle = MakeToggle(HitboxTab, "Hitbox (NO Шлем)", false, function(v
     end
     UpdateHitboxEnabled()
 end)
-MakeHint(HitboxTab, "Хитбокс раздувает ТОЛЬКО голову. Шлем не трогается — урон идёт сразу в голову, броня не защищает. ОПАСНО: игроки заметят, что ты не снимаешь шлем первым выстрелом. Wall Check работает так же — за стеной не увеличивает.")
+MakeHint(HitboxTab, "Хитбокс раздувает ТОЛЬКО голову. Шлем не трогается — урон идёт сразу в голову, броня не защищает. ОПАСНО: игроки заметят, что ты не снимаешь шлем первым выстрелом.")
 
 Track(RunService.RenderStepped:Connect(function()
     if Unloaded or not Config.Hitbox_Enabled then return end
@@ -1070,16 +1062,14 @@ Track(Players.PlayerRemoving:Connect(function(player)
     ResetHitbox(player)
 end))
 
--- ===== ВИЗУАЛ =====
 MakeSection(VisualTab, "VISUAL ENGINE")
 MakeToggle(VisualTab, "Fullbright", false, function(v)
     Config.Fullbright_Enabled = v
     SetFullbright(v)
 end)
-MakeHint(VisualTab, "Делает карту яркой: полдень, нет тумана, теней и тёмных углов. Полезно в тёмных коридорах и бункерах. Легко заметить со стороны — но это не чит в чистом виде.")
--- ===== РАЦИЯ =====
+MakeHint(VisualTab, "Делает карту яркой: полдень, нет тумана, теней и тёмных углов. Полезно в тёмных коридорах и бункерах.")
 MakeSection(RadioTab, "RADIO FREQUENCY")
-MakeHint(RadioTab, "Быстрое открытие/закрытие рации через виртуальное нажатие клавиш F3 (BBL) и F4 (COR). Удобно для телефонистов: не нужно искать иконку рации в интерфейсе.")
+MakeHint(RadioTab, "Быстрое открытие/закрытие рации через виртуальное нажатие клавиш F3 (BBL) и F4 (COR).")
 
 local function PressKey(keyCode)
     VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
@@ -1093,9 +1083,8 @@ MakeHint(RadioTab, "Имитирует нажатие F3 — открывает/
 MakeButton(RadioTab, "COR РАЦИЯ [F4]", function() PressKey(Enum.KeyCode.F4) end, false)
 MakeHint(RadioTab, "Имитирует нажатие F4 — открывает/закрывает рацию C.o.R. (Хаос).")
 
--- ===== КОМАНДЫ =====
 MakeSection(TeamsTab, "TEAM OVERRIDES")
-MakeHint(TeamsTab, "Клик по команде включает ESP/Hitbox на всех её игроках — даже если по логике игры они союзники. Авто-галочки выставляются по твоей стороне: если ты в Фонде, включатся Хаос-команды и наоборот. Ручные правки сохраняются и не меняются при смене команды. Можно включить даже свою команду — хитбокс появится на своих же (кроме тебя).")
+MakeHint(TeamsTab, "Клик по команде включает ESP/Hitbox на всех её игроках — даже если по логике игры они союзники. Авто-галочки выставляются по твоей стороне. Ручные правки сохраняются.")
 
 for _, teamName in ipairs(AllTeams) do
     local toggle = MakeToggle(TeamsTab, teamName, false, function(v)
@@ -1111,7 +1100,6 @@ Track(LocalPlayer:GetPropertyChangedSignal("Team"):Connect(function()
     if not Unloaded then UpdateTeamUI() end
 end))
 
--- ===== WHITELIST =====
 local WLGui = nil
 local WLPlayersList = nil
 local WLList = nil
@@ -1304,9 +1292,9 @@ local function CreateWLGui()
 end
 
 WLToggle = MakeToggle(WLTab, "Показать окно Whitelist", false, function(v) Config.WhitelistOpen = v end)
-MakeHint(WLTab, "Открывает окно Whitelist: слева все игроки на сервере, клик — добавить. Справа активный белый список, крестик — убрать. Игроки из Whitelist не получают ESP/Hitbox. Список обновляется раз в секунду и не мигает без изменений. Закрыть окно — крестиком в его правом верхнем углу.")
+MakeHint(WLTab, "Открывает окно Whitelist: слева все игроки на сервере, клик — добавить. Справа активный белый список, крестик — убрать. Игроки из Whitelist не получают ESP/Hitbox. Закрыть окно — крестиком в его правом верхнем углу.")
 MakeParagraph(WLTab, "WHITELIST SYSTEM",
-    "Белый список = исключения. На этих игроков не действует ESP и хитбокс. Используй для друзей, тиммейтов и тех, кого нельзя светить. Не путать с союзниками по команде — они и так не попадают под хитбокс.")
+    "Белый список = исключения. На этих игроков не действует ESP и хитбокс.")
 
 task.spawn(function()
     while not Unloaded and task.wait(1) do
@@ -1319,14 +1307,13 @@ task.spawn(function()
     end
 end)
 
--- ===== ЧАТ =====
 local ChatUI = nil
 local ChatModes = {
     { key = "/me", label = "/me", hint = "Твоё действие от первого лица. Пример: /me осмотрел шкаф." },
     { key = "/do", label = "/do", hint = "Действие без привязки к персонажу. Пример: /do дверь медленно скрипнула." },
     { key = "/try", label = "/try", hint = "Попытка с исходом (удачно/неудачно). Пример: /try взломал замок." },
     { key = "/b", label = "/b", hint = "Вне-ролевое (OOC) сообщение." },
-    { key = "CHAT", label = "Chat", hint = "Обычный чат. Видно только рядом или через рацию — используй для рации." },
+    { key = "CHAT", label = "Chat", hint = "Обычный чат. Видно только рядом или через рацию." },
 }
 local currentMode = 1
 
@@ -1523,7 +1510,7 @@ MakeToggle(ChatTab, "Показать кнопку чата на экране", 
     if v then CreateChatUI()
     else if ChatUI then ChatUI:Destroy(); ChatUI = nil end end
 end)
-MakeHint(ChatTab, "Круглая кнопка «ЧАТ» справа сверху экрана. Клик — открывает окно ввода. Вверху — выбор команды: /me, /do, /try, /b или Chat. Под полем — подсказка, что делает команда. Крестик — в правом верхнем углу окна ввода. Обычный Chat видят только рядом или в рации.")
+MakeHint(ChatTab, "Круглая кнопка «ЧАТ» справа сверху экрана. Клик — открывает окно ввода. Вверху — выбор команды: /me, /do, /try, /b или Chat. Обычный Chat видят только рядом или в рации.")
 
 MakeParagraph(ChatTab, "ЧТО ДЕЛАЕТ КАЖДАЯ КОМАНДА",
     "/me — действие от твоего персонажа. /do — событие в мире. /try — попытка с исходом. /b — вне-ролевое (OOC). Chat — обычное сообщение без команды.")
@@ -1535,7 +1522,6 @@ local function Notify(title, text, duration)
     end)
 end
 
--- ===== АВТОФАРМ =====
 local FarmUI = nil
 local FarmLabels = {}
 local FarmToggle = nil
@@ -1576,7 +1562,7 @@ local function CreateFarmUI()
     frame.Size = UDim2.new(0, 190, 0, 108)
     frame.Position = UDim2.new(1, -202, 0.5, -54)
     frame.BackgroundColor3 = Color3.fromRGB(10, 4, 7)
-    frame.BackgroundTransparency = 0.12
+    frame.BackgroundTransparency = 0.45
     frame.Active = false
     frame.Parent = FarmUI
     local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(0, 10); fc.Parent = frame
@@ -1711,7 +1697,7 @@ FarmToggle = MakeToggle(FarmTab, "Автофарм минут (невидимы�
         Notify("АВТОФАРМ ВЫКЛЮЧЕН", "Персонаж возвращён.", 5)
     end
 end)
-MakeHint(FarmTab, "Невидимый фарм минут. Персонаж улетает на (0, -15000, 0), становится Anchored и Transparency=1 — даже :view от HD Admin не найдёт. Включить нельзя, если на сервере есть админ из списка HD Admin — покажет кто именно. Если админ зайдёт во время фарма — Kick('anti ban') + выход из игры. При выключении — возвращает на исходную позицию.")
+MakeHint(FarmTab, "Невидимый фарм минут. Персонаж улетает на (0, -15000, 0), становится Anchored и Transparency=1 — даже :view от HD Admin не найдёт. Включить нельзя, если на сервере есть админ. При заходе админа — Kick('anti ban') + выход.")
 
 Track(Players.PlayerAdded:Connect(function(player)
     if Config.AutoFarm_Enabled and IsAdmin(player.Name) then KickForAdmin(player.Name) end
@@ -1742,7 +1728,6 @@ task.spawn(function()
     end
 end)
 
--- ===== F CLASS (ТОЛЬКО ТЕЛЕФОН) =====
 MakeSection(FClassTab, "F CLASS AUTO CRAFT")
 
 local CraftState = { Running = false, Cancelled = false, Thread = nil }
@@ -2012,7 +1997,7 @@ local FClassToggle = MakeToggle(FClassTab, "Авто-крафт ящиков (F 
     if Unloaded then return end
     if v then
         if not firesignal then
-            Notify("F CLASS недоступен", "Только для телефонов. На ПК нельзя.", 7)
+            Notify("F CLASS недоступен", "Только для телефонов (Delta X). На ПК нельзя.", 7)
             task.wait(0.05)
             if FClassToggle then pcall(function() FClassToggle:Set(false, true) end) end
             Config.FClassCraft_Enabled = false
@@ -2025,11 +2010,10 @@ local FClassToggle = MakeToggle(FClassTab, "Авто-крафт ящиков (F 
     end
 end)
 
-MakeHint(FClassTab, "Работает ТОЛЬКО на телефоне, где есть firesignal. На ПК тумблер сразу вернётся и придёт уведомление. Стоять в 10 стадах от Part_Prox. Хаб сам свернётся на время крафта. 4.3 сек между гвоздями (звук молотка = КД), 40/40 → забирает финальный ящик. КД 3 сек между коробками.")
+MakeHint(FClassTab, "Работает ТОЛЬКО на телефоне (Delta X), где есть firesignal. На ПК тумблер сразу вернётся и придёт уведомление. Стоять в 10 стадах от Part_Prox. Хаб сам свернётся на время крафта. 4.3 сек между гвоздями, 40/40 → забирает финальный ящик.")
 
 MakeParagraph(FClassTab, "ЧТО ЭТО ТАКОЕ (F CLASS)",
-    "F-класс — тестовики (Test Subject / Elite / Leader). На верстаке workbench_box есть мини-игра: перетащи крышку, забей 4 гвоздя (звук молотка ~4 сек = КД), получи коробку, положи её на полку Part_Prox_Sclad. 40 коробок = ящик с оружием.")
--- ===== ПОКАЗАТЕЛИ: РЕАКТОР =====
+    "F-класс — тестовики (Test Subject / Elite / Leader). На верстаке workbench_box: перетащи крышку, забей 4 гвоздя (звук молотка ~4 сек = КД), получи коробку, положи на полку Part_Prox_Sclad. 40 коробок = ящик с оружием.")
 MakeSection(TimersTab, "REACTOR TEMPERATURE")
 
 local WARN_TEMP = 5000
@@ -2057,9 +2041,8 @@ end
 local reactorTabText = MakeParagraph(TimersTab, "СЕЙЧАС", "Температура реактора: --")
 local networkTabText = MakeParagraph(TimersTab, "СЕТЬ", "PING: -- | FPS: --")
 
-MakeHint(TimersTab, "Здесь все числовые показатели. Температура реактора обновляется в реальном времени. При >8000°C — уведомление о перегреве и совет бежать в бункер. Мониторы также видны в правом верхнем углу экрана (отключаются в Настройках).")
+MakeHint(TimersTab, "Здесь все числовые показатели. Температура реактора обновляется в реальном времени. При >8000°C — уведомление о перегреве и совет бежать в бункер. Экранный монитор реактора по умолчанию выключен (включается в Настройках).")
 
--- Единый GUI мониторов
 local MonitorGui = Instance.new("ScreenGui")
 MonitorGui.Name = "XVirusMonitors"
 MonitorGui.Parent = CoreGui
@@ -2067,16 +2050,16 @@ MonitorGui.ResetOnSpawn = false
 MonitorGui.IgnoreGuiInset = true
 MonitorGui.DisplayOrder = 9
 
--- PING/FPS
+-- PING/FPS (прозрачнее — 0.7)
 local PingFrame = Instance.new("Frame")
 PingFrame.Size = UDim2.new(0, 170, 0, 54)
 PingFrame.Position = UDim2.new(1, -186, 0, 70)
 PingFrame.BackgroundColor3 = Color3.fromRGB(10, 4, 7)
-PingFrame.BackgroundTransparency = 0.25
+PingFrame.BackgroundTransparency = 0.7
 PingFrame.Active = false
 PingFrame.Parent = MonitorGui
 local PFc = Instance.new("UICorner"); PFc.CornerRadius = UDim.new(0, 10); PFc.Parent = PingFrame
-local PFs = Instance.new("UIStroke"); PFs.Thickness = 1.3; PFs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; PFs.Parent = PingFrame
+local PFs = Instance.new("UIStroke"); PFs.Thickness = 1.2; PFs.Transparency = 0.4; PFs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; PFs.Parent = PingFrame
 local PFsg = MakeGradient({Theme.red, Theme.redSoft, Theme.redDark}, 100, 0); PFsg.Parent = PFs
 
 local PingTitle = Instance.new("TextLabel")
@@ -2112,16 +2095,17 @@ FpsLabel.TextXAlignment = Enum.TextXAlignment.Right
 FpsLabel.Text = "FPS --"
 FpsLabel.Parent = PingFrame
 
--- Реактор
+-- Реактор (выключен по умолчанию, фон 0.7)
 local ReactorFrame = Instance.new("Frame")
 ReactorFrame.Size = UDim2.new(0, 170, 0, 54)
 ReactorFrame.Position = UDim2.new(1, -186, 0, 128)
 ReactorFrame.BackgroundColor3 = Color3.fromRGB(10, 4, 7)
-ReactorFrame.BackgroundTransparency = 0.25
+ReactorFrame.BackgroundTransparency = 0.7
 ReactorFrame.Active = false
+ReactorFrame.Visible = false
 ReactorFrame.Parent = MonitorGui
 local RFc = Instance.new("UICorner"); RFc.CornerRadius = UDim.new(0, 10); RFc.Parent = ReactorFrame
-local RFs = Instance.new("UIStroke"); RFs.Thickness = 1.3; RFs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; RFs.Parent = ReactorFrame
+local RFs = Instance.new("UIStroke"); RFs.Thickness = 1.2; RFs.Transparency = 0.4; RFs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; RFs.Parent = ReactorFrame
 local RFsg = MakeGradient({Theme.orange, Theme.red, Theme.redDark}, 90, 0); RFsg.Parent = RFs
 
 local ReactorTitle = Instance.new("TextLabel")
@@ -2157,21 +2141,19 @@ ReactorStatus.TextXAlignment = Enum.TextXAlignment.Right
 ReactorStatus.Text = "OK"
 ReactorStatus.Parent = ReactorFrame
 
--- ===== НАСТРОЙКИ =====
 MakeSection(SettingsTab, "ЭКРАННЫЕ МОНИТОРЫ")
 MakeToggle(SettingsTab, "PING / FPS на экране", true, function(v)
     Config.PingFPS_Enabled = v
     PingFrame.Visible = v
 end)
-MakeHint(SettingsTab, "Показывает PING и FPS в правом верхнем углу (над иконкой X-Virus, когда хаб свёрнут). Позиция фиксированная — двигать нельзя. Отключается этим тумблером.")
+MakeHint(SettingsTab, "Показывает PING и FPS в правом верхнем углу. Позиция фиксированная — двигать нельзя. Отключается этим тумблером.")
 
-MakeToggle(SettingsTab, "Реактор температура на экране", true, function(v)
+MakeToggle(SettingsTab, "Реактор температура на экране", false, function(v)
     Config.ReactorMonitor_Enabled = v
-    ReactorFrame.Visible = v
+    if not v then ReactorFrame.Visible = false end
 end)
-MakeHint(SettingsTab, "Показывает температуру реактора в правом верхнем углу под PING/FPS. При >8000°C — уведомление «перегрев реактора — беги в бункер». Отключается этим тумблером.")
+MakeHint(SettingsTab, "Показывает температуру реактора в правом верхнем углу под PING/FPS. По умолчанию выключено. При >8000°C — уведомление «перегрев реактора — беги в бункер».")
 
--- Логика реактора
 task.spawn(function()
     while not Unloaded and task.wait(0.2) do
         if not Config.ReactorMonitor_Enabled then
@@ -2213,7 +2195,6 @@ task.spawn(function()
     end
 end)
 
--- Логика PING/FPS
 task.spawn(function()
     local frames = 0
     local lastTime = tick()
@@ -2260,7 +2241,6 @@ task.spawn(function()
     end
 end)
 
--- ===== ДОПОЛНИТЕЛЬНОЕ =====
 MakeSection(ExtraTab, "RESET CHARACTER")
 MakeButton(ExtraTab, "RESET ПЕРСОНАЖА", function()
     local char = LocalPlayer.Character
@@ -2270,9 +2250,8 @@ MakeButton(ExtraTab, "RESET ПЕРСОНАЖА", function()
     task.wait(0.1)
     pcall(function() char:BreakJoints() end)
 end, true)
-MakeHint(ExtraTab, "Принудительный ресет. Полезно если: (1) в детейне (наручники) — стандартный Reset заблокирован; (2) забагался. ВНИМАНИЕ: ресет во время RP-сцены (плен, допрос, арест) = 'уход от РП' — могут наказать.")
+MakeHint(ExtraTab, "Принудительный ресет. Полезно если: (1) в детейне (наручники) — стандартный Reset заблокирован; (2) забагался. ВНИМАНИЕ: ресет во время RP-сцены = 'уход от РП' — могут наказать.")
 
--- ===== ВЫГРУЗКА =====
 local function UnloadHub()
     if Unloaded then return end
     Unloaded = true
@@ -2313,4 +2292,4 @@ CBYes.MouseButton1Click:Connect(function()
     end)
 end)
 
-Notify("X-VIRUS", "1.3 UPDATE", 5)
+Notify("X-VIRUS", "Version 2.1", 5)
