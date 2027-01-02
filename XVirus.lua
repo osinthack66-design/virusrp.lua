@@ -49,6 +49,7 @@ local Config = {
     FarmSavedParts = {},
     MinutesBeforeFarm = 0,
     FClassCraft_Enabled = false,
+    Medkit_Enabled = false,
     ReactorMonitor_Enabled = false,
     PingFPS_Enabled = true,
     Whitelist = {},
@@ -368,7 +369,6 @@ local TabButtons = {}
 local TabOrder = {}
 local CurrentTab = nil
 
--- Позиция MiniDock возвращена на прежнюю
 local MiniDock = Instance.new("Frame")
 MiniDock.Size = UDim2.new(0, 54, 0, 54)
 MiniDock.Position = UDim2.new(0.5, 250, 0, 20)
@@ -499,8 +499,8 @@ local function CreateTab(name, codeTag, default)
 
     local btn = Instance.new("TextButton")
     btn.Name = "Tab_" .. name
-    btn.Size = UDim2.new(1, -16, 0, 24)
-    btn.Position = UDim2.new(0, 8, 0, 6 + (idx - 1) * 27)
+    btn.Size = UDim2.new(1, -16, 0, 22)
+    btn.Position = UDim2.new(0, 8, 0, 5 + (idx - 1) * 25)
     btn.BackgroundColor3 = Theme.row
     btn.BackgroundTransparency = 0.45
     btn.Text = ""
@@ -510,8 +510,8 @@ local function CreateTab(name, codeTag, default)
 
     local ind = Instance.new("Frame")
     ind.Name = "Indicator"
-    ind.Size = UDim2.new(0, 3, 1, -8)
-    ind.Position = UDim2.new(0, 4, 0, 4)
+    ind.Size = UDim2.new(0, 3, 1, -6)
+    ind.Position = UDim2.new(0, 4, 0, 3)
     ind.BackgroundColor3 = Theme.red
     ind.BorderSizePixel = 0
     ind.BackgroundTransparency = 1
@@ -848,16 +848,17 @@ end)
 
 local ESPTab = CreateTab("ESP", "01", true)
 local HitboxTab = CreateTab("HITBOX", "02")
-local VisualTab = CreateTab("ВИЗУАЛ", "03")
-local RadioTab = CreateTab("РАЦИЯ", "04")
-local TeamsTab = CreateTab("КОМАНДЫ", "05")
-local WLTab = CreateTab("WHITELIST", "06")
-local ChatTab = CreateTab("ЧАТ", "07")
-local FarmTab = CreateTab("АВТОФАРМ", "08")
-local ExtraTab = CreateTab("ДОПОЛНИТЕЛЬНОЕ", "09")
-local FClassTab = CreateTab("F CLASS", "10")
-local TimersTab = CreateTab("ПОКАЗАТЕЛИ", "11")
-local SettingsTab = CreateTab("НАСТРОЙКИ", "12")
+local HackTab = CreateTab("HACKS", "03")
+local VisualTab = CreateTab("ВИЗУАЛ", "04")
+local RadioTab = CreateTab("РАЦИЯ", "05")
+local TeamsTab = CreateTab("КОМАНДЫ", "06")
+local WLTab = CreateTab("WHITELIST", "07")
+local ChatTab = CreateTab("ЧАТ", "08")
+local FarmTab = CreateTab("АВТОФАРМ", "09")
+local ExtraTab = CreateTab("ДОПОЛНИТЕЛЬНОЕ", "10")
+local FClassTab = CreateTab("F CLASS", "11")
+local TimersTab = CreateTab("ПОКАЗАТЕЛИ", "12")
+local SettingsTab = CreateTab("НАСТРОЙКИ", "13")
 
 PlayOpenAnim()
 MakeSection(ESPTab, "ESP (WALLHACK)")
@@ -2014,6 +2015,220 @@ MakeHint(FClassTab, "Работает ТОЛЬКО на телефоне (Delta 
 
 MakeParagraph(FClassTab, "ЧТО ЭТО ТАКОЕ (F CLASS)",
     "F-класс — тестовики (Test Subject / Elite / Leader). На верстаке workbench_box: перетащи крышку, забей 4 гвоздя (звук молотка ~4 сек = КД), получи коробку, положи на полку Part_Prox_Sclad. 40 коробок = ящик с оружием.")
+-- ==========================================
+-- HACKS: АВТО-ПОДБОР АПТЕЧЕК
+-- ==========================================
+MakeSection(HackTab, "АПТЕЧКИ")
+
+local MedkitState = {
+    Running = false,
+    Cancelled = false,
+    Thread = nil,
+    Tracked = {},
+}
+
+local MEDKIT_CONFIG = {
+    SCAN_INTERVAL = 1.0,
+    AFTER_TELEPORT = 0.25,
+    AFTER_CLICK = 0.4,
+    WAIT_FOR_TOOL = 2.5,
+    NAME_PATTERN = "medkit",
+    TARGET_OFFSET = 3,
+}
+
+local function MedkitLog(s) print("[MEDKIT] " .. tostring(s)) end
+
+local function HasMedkit()
+    local function check(cont)
+        if not cont then return false end
+        for _, obj in ipairs(cont:GetChildren()) do
+            if obj:IsA("Tool") and obj.Name:lower():find("medkit", 1, true) then
+                return true
+            end
+        end
+        return false
+    end
+    if check(LocalPlayer:FindFirstChild("Backpack")) then return true end
+    if check(LocalPlayer.Character) then return true end
+    return false
+end
+
+local function FindAllMedkits()
+    local list, seen = {}, {}
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("ClickDetector") then
+            local cur = obj.Parent
+            while cur and cur ~= Workspace do
+                if cur:IsA("Model") and cur.Name:lower():find(MEDKIT_CONFIG.NAME_PATTERN, 1, true) then
+                    if not seen[cur] then
+                        seen[cur] = true
+                        table.insert(list, { model = cur, detector = obj })
+                    end
+                    break
+                end
+                cur = cur.Parent
+            end
+        end
+    end
+    return list
+end
+
+local function HideMedkit(model)
+    if MedkitState.Tracked[model] then return end
+    local tracked = { pivot = model:GetPivot(), parts = {} }
+    for _, p in ipairs(model:GetDescendants()) do
+        if p:IsA("BasePart") then
+            tracked.parts[p] = {
+                Transparency = p.Transparency,
+                CanCollide = p.CanCollide,
+                CanTouch = p.CanTouch,
+                CanQuery = p.CanQuery,
+                Anchored = p.Anchored,
+            }
+            p.Transparency = 1
+            p.CanCollide = false
+            p.CanTouch = false
+            p.CanQuery = false
+            p.Anchored = true
+        end
+    end
+    MedkitState.Tracked[model] = tracked
+end
+
+local function RestoreMedkit(model)
+    local tracked = MedkitState.Tracked[model]
+    if not tracked then return end
+    if model.Parent then
+        for p, props in pairs(tracked.parts) do
+            if p.Parent then
+                p.Transparency = props.Transparency
+                p.CanCollide = props.CanCollide
+                p.CanTouch = props.CanTouch
+                p.CanQuery = props.CanQuery
+                p.Anchored = props.Anchored
+            end
+        end
+        model:PivotTo(tracked.pivot)
+    end
+    MedkitState.Tracked[model] = nil
+end
+
+local function RestoreAllMedkits()
+    for model, _ in pairs(MedkitState.Tracked) do
+        RestoreMedkit(model)
+    end
+end
+
+local function CollectNearestMedkit()
+    if HasMedkit() then
+        MedkitLog("Аптечка уже есть (макс 1) — жду")
+        return false
+    end
+
+    local all = FindAllMedkits()
+    if #all == 0 then
+        MedkitLog("Аптечки не найдены")
+        return false
+    end
+
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return false end
+
+    local best, bestDist = nil, math.huge
+    for _, info in ipairs(all) do
+        local part = info.model:FindFirstChildWhichIsA("BasePart")
+        if part then
+            local d = (part.Position - hrp.Position).Magnitude
+            if d < bestDist then bestDist = d; best = info end
+        end
+    end
+    if not best then return false end
+
+    MedkitLog(string.format("Ближайшая: %s (%.1f стадов)", best.model:GetFullName(), bestDist))
+
+    HideMedkit(best.model)
+
+    local targetCFrame = CFrame.new(hrp.Position + hrp.CFrame.LookVector * MEDKIT_CONFIG.TARGET_OFFSET)
+    best.model:PivotTo(targetCFrame)
+    task.wait(MEDKIT_CONFIG.AFTER_TELEPORT)
+
+    if not fireclickdetector then
+        MedkitLog("❌ fireclickdetector недоступен")
+        RestoreMedkit(best.model)
+        return false
+    end
+
+    local ok = pcall(fireclickdetector, best.detector)
+    MedkitLog("fireclickdetector: ok=" .. tostring(ok))
+    task.wait(MEDKIT_CONFIG.AFTER_CLICK)
+
+    local got = false
+    for i = 1, math.ceil(MEDKIT_CONFIG.WAIT_FOR_TOOL / 0.4) do
+        if HasMedkit() then got = true; break end
+        task.wait(0.4)
+    end
+
+    if got then
+        MedkitLog("✓ Аптечка получена")
+        return true
+    else
+        MedkitLog("✗ Сервер отклонил. Откат модели.")
+        RestoreMedkit(best.model)
+        return false
+    end
+end
+
+local function MedkitStop()
+    MedkitState.Cancelled = true
+    if MedkitState.Thread then
+        pcall(task.cancel, MedkitState.Thread)
+        MedkitState.Thread = nil
+    end
+    MedkitState.Running = false
+    RestoreAllMedkits()
+    MedkitLog("Остановлено")
+end
+
+local function MedkitStart()
+    if MedkitState.Running then return end
+    MedkitState.Running = true
+    MedkitState.Cancelled = false
+
+    MedkitState.Thread = task.spawn(function()
+        task.wait(1)
+        MedkitLog("=== Старт авто-подбора аптечек ===")
+
+        while not Unloaded and not MedkitState.Cancelled do
+            if HasMedkit() then
+                task.wait(MEDKIT_CONFIG.SCAN_INTERVAL)
+                continue
+            end
+            local ok = CollectNearestMedkit()
+            task.wait(ok and 0.5 or MEDKIT_CONFIG.SCAN_INTERVAL)
+        end
+
+        MedkitState.Running = false
+        MedkitLog("=== Остановлен ===")
+    end)
+end
+
+local MedkitToggle = MakeToggle(HackTab, "Авто-подбор аптечек (макс 1)", false, function(v)
+    if Unloaded then return end
+    if v then MedkitStart() else MedkitStop() end
+end)
+
+MakeHint(HackTab, "Автоматически находит ближайшую аптечку MedKit в Workspace, делает её невидимой и нетрогаемой (Transparency=1, CanCollide=false, CanTouch=false), клиентски телепортирует к себе (PivotTo) и вызывает fireclickdetector. После этого ждёт появления MedKit в Backpack. Если аптечка уже есть (1 шт.) — не берёт. При выключении тумблера все аптечки возвращаются.")
+
+MakeParagraph(HackTab, "ЧТО ЭТО ТАКОЕ (HACKS)",
+    "Здесь собираются автоматические действия: автоподбор аптечек (сейчас), позже — автоподбор оружия, патронов и другого лута. Все действия клиентские — телепорт, скрытие, клик — сервер получает легитимный пакет, как если бы ты сам подобрал предмет.")
+
+MakeParagraph(HackTab, "АВТО-ПОДБОР АПТЕЧЕК (MedKit)",
+    "Логика: проверка Backpack → поиск моделей с 'medkit' → выбор ближайшей → скрытие → телепорт к персонажу → fireclickdetector → ожидание Tool в Backpack. Максимум 1 аптечка в инвентаре.")
+
+-- ==========================================
+-- ПОКАЗАТЕЛИ: РЕАКТОР
+-- ==========================================
 MakeSection(TimersTab, "REACTOR TEMPERATURE")
 
 local WARN_TEMP = 5000
@@ -2050,7 +2265,7 @@ MonitorGui.ResetOnSpawn = false
 MonitorGui.IgnoreGuiInset = true
 MonitorGui.DisplayOrder = 9
 
--- PING/FPS (прозрачнее — 0.7)
+-- PING/FPS (прозрачность 0.7)
 local PingFrame = Instance.new("Frame")
 PingFrame.Size = UDim2.new(0, 170, 0, 54)
 PingFrame.Position = UDim2.new(1, -186, 0, 70)
@@ -2095,7 +2310,6 @@ FpsLabel.TextXAlignment = Enum.TextXAlignment.Right
 FpsLabel.Text = "FPS --"
 FpsLabel.Parent = PingFrame
 
--- Реактор (выключен по умолчанию, фон 0.7)
 local ReactorFrame = Instance.new("Frame")
 ReactorFrame.Size = UDim2.new(0, 170, 0, 54)
 ReactorFrame.Position = UDim2.new(1, -186, 0, 128)
@@ -2256,6 +2470,7 @@ local function UnloadHub()
     if Unloaded then return end
     Unloaded = true
 
+    pcall(function() MedkitStop() end)
     pcall(function() CraftStop() end)
     pcall(function() StopFarm() end)
     pcall(function() SetFullbright(false) end)
@@ -2292,4 +2507,4 @@ CBYes.MouseButton1Click:Connect(function()
     end)
 end)
 
-Notify("X-VIRUS", "Version 2.1", 5)
+Notify("X-VIRUS", "UPDATE 1.4 ⚕️.", 5)
